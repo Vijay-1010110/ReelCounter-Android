@@ -2,7 +2,7 @@
 
 **Effective Date:** November 30, 2026  
 **Package Name:** `com.reelcounter.app`  
-**Live URL (GitHub Pages):** https://vijay-1010110.github.io/ReelCounter-Android/terms.html
+**Live URL:** https://vijay-1010110.github.io/reelcounter-docs/terms.html
 
 ---
 
@@ -18,7 +18,7 @@ Optional labels and stylized themes referencing social apps (Instagram, YouTube,
 
 ReelCounter is provided purely for personal habit awareness and does not provide medical, clinical, or mental-health diagnosis. The software is provided "AS IS" without warranty of any kind.
 
-## 4. Source Repository & Support
+## 4. Help & Support
 
-- Repository: https://github.com/Vijay-1010110/ReelCounter-Android
-- Issue Tracker: https://github.com/Vijay-1010110/ReelCounter-Android/issues
+- Policy Hub: https://vijay-1010110.github.io/reelcounter-docs/
+- Support & FAQ: https://vijay-1010110.github.io/reelcounter-docs/support.html

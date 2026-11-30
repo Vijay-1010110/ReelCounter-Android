@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Support &amp; FAQ — ReelCounter</title>
+  <link rel="stylesheet" href="policy-style.css" />
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <a class="brand" href="index.html">Reel<span>Counter</span></a>
+      <nav>
+        <a href="index.html">Overview</a>
+        <a href="privacy-policy.html">Privacy Policy</a>
+        <a href="accessibility-disclosure.html">API Disclosure</a>
+        <a href="data-safety.html">Data Safety</a>
+        <a href="terms.html">Terms</a>
+        <a class="active" href="support.html">Support</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container">
+    <article class="card">
+      <span class="badge">Help Center &amp; Store Support</span>
+      <h1>ReelCounter Support &amp; Troubleshooting</h1>
+      <p>
+        Need help configuring <strong>ReelCounter</strong> (<code>com.reelcounter.app</code>), resetting local
+        statistics, or keeping Accessibility active across OEM battery savers? Review the common fixes below.
+      </p>
+
+      <h2>1. Why did ReelCounter stop counting Reels after closing?</h2>
+      <p>
+        Some Android OEMs (Vivo, Xiaomi/HyperOS, Oppo/Realme, Samsung Sleeping Apps) aggressively stop background
+        Accessibility services when the app is swiped from Recents. To keep counting reliably:
+      </p>
+      <ul>
+        <li>Open system <strong>App Info &rarr; Battery</strong> and allow <strong>Unrestricted / Don't optimize</strong> background usage.</li>
+        <li>Re-verify <strong>Accessibility Counter</strong> inside <strong>Settings &rarr; Permissions</strong>.</li>
+      </ul>
+
+      <h2>2. How do I delete all my recorded usage history?</h2>
+      <ul>
+        <li>Inside the app: <strong>Settings &rarr; Privacy &amp; Docs &rarr; Delete Local Data</strong>, or <strong>Insights &rarr; Reset All Local Data</strong>.</li>
+        <li>Or via Android: <strong>Settings &rarr; Apps &rarr; ReelCounter &rarr; Storage &rarr; Clear Storage</strong>, or uninstall the app.</li>
+      </ul>
+
+      <h2>3. Does ReelCounter upload anything to the internet?</h2>
+      <p>
+        No. <code>android.permission.INTERNET</code> is not requested anywhere in the app manifest. Everything stays
+        strictly on your phone.
+      </p>
+
+      <h2>4. Google Play Reviewer &amp; Developer Support</h2>
+      <p>
+        For Google Play support inquiries, please reach out through the verified developer email listed on the
+        <strong>ReelCounter</strong> Google Play Store listing page.
+      </p>
+    </article>
+  </main>
+</body>
+</html>

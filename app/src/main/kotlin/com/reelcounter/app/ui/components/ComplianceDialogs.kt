@@ -187,13 +187,13 @@ fun LegalDocumentDialog(
                         onClick = { onOpenUrl(doc.liveUrl) },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Live Web Link")
+                        Text("Live Policy URL")
                     }
                     OutlinedButton(
-                        onClick = { onOpenUrl(doc.gitHubMirrorUrl) },
+                        onClick = { onOpenUrl(doc.supportUrl) },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("GitHub Doc")
+                        Text("Support & FAQ")
                     }
                 }
             }

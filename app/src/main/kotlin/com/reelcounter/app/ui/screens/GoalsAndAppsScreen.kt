@@ -561,10 +561,10 @@ fun GoalsAndAppsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
-                            onClick = { openExternalPolicyUrl(context, PlayStoreDocuments.SUPPORT_ISSUES_URL) },
+                            onClick = { openExternalPolicyUrl(context, PlayStoreDocuments.SUPPORT_URL) },
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("Support & Issues")
+                            Text("Support & FAQ")
                         }
                         OutlinedButton(
                             onClick = { showDeleteDataConfirm = true },

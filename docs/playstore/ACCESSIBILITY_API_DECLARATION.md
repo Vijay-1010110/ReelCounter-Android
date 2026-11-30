@@ -1,7 +1,7 @@
 # Google Play AccessibilityService API Declaration (`com.reelcounter.app`)
 
 Google Play Console location: **Policy -> App content -> Permissions / Accessibility API declaration**  
-Live Disclosure URL: https://vijay-1010110.github.io/ReelCounter-Android/accessibility-disclosure.html
+Live Disclosure URL: https://vijay-1010110.github.io/reelcounter-docs/accessibility-disclosure.html
 
 ---
 

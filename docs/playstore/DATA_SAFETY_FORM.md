@@ -1,6 +1,6 @@
 # Google Play Data Safety Form Answers (`com.reelcounter.app`)
 
-Live public reference URL: https://vijay-1010110.github.io/ReelCounter-Android/data-safety.html
+Live public reference URL: https://vijay-1010110.github.io/reelcounter-docs/data-safety.html
 
 ---
 
@@ -17,7 +17,7 @@ Live public reference URL: https://vijay-1010110.github.io/ReelCounter-Android/d
    - **Data encrypted in transit:** Not applicable (no data transmitted off-device).
    - **Do you provide a way for users to request that their data is deleted?**
      - In-app deletion: **Yes** — Settings -> Privacy & Docs -> Delete Local Data (also in Insights -> Reset All Local Data).
-     - Web deletion / guidance URL: `https://vijay-1010110.github.io/ReelCounter-Android/data-safety.html`
+     - Web deletion / guidance URL: `https://vijay-1010110.github.io/reelcounter-docs/data-safety.html`
 
 3. **Declared Sensitive Permissions Covered in App Content:**
    - `BIND_ACCESSIBILITY_SERVICE` -> Covered separately in [ACCESSIBILITY_API_DECLARATION.md](./ACCESSIBILITY_API_DECLARATION.md).

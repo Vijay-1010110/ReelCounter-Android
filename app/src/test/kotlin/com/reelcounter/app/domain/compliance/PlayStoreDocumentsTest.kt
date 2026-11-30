@@ -12,7 +12,7 @@ class PlayStoreDocumentsTest {
             val doc = PlayStoreDocuments.getDocument(type)
             assertTrue("Document ${type.id} missing sections", doc.sections.isNotEmpty())
             assertTrue("Live URL must be HTTPS: ${doc.liveUrl}", doc.liveUrl.startsWith("https://"))
-            assertTrue("GitHub URL must be HTTPS: ${doc.gitHubMirrorUrl}", doc.gitHubMirrorUrl.startsWith("https://"))
+            assertTrue("Support URL must be HTTPS: ${doc.supportUrl}", doc.supportUrl.startsWith("https://"))
             doc.sections.forEach { section ->
                 assertFalse("Empty heading in ${type.id}", section.heading.isBlank())
                 assertFalse("Empty body in ${type.id}", section.body.isBlank())

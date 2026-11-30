@@ -49,11 +49,13 @@ Use these ready-to-paste fields inside **Google Play Console -> Grow -> Store pr
 > - *Usage Access:* Reconciles daily app opens and screen time accurately.
 > - *Display Over Other Apps:* Draws the compact floating pill near the status bar.
 
-## 4. Store Contact & Live Policy URLs
+## 4. Store Contact & Live Policy URLs *(Public Docs Host)*
 
-- **Website:** `https://vijay-1010110.github.io/ReelCounter-Android/`
-- **Privacy Policy URL:** `https://vijay-1010110.github.io/ReelCounter-Android/privacy-policy.html`
-- **Support / Issue URL:** `https://github.com/Vijay-1010110/ReelCounter-Android/issues`
+> Replace `vijay-1010110.github.io/reelcounter-docs` if you choose Cloudflare Pages or Netlify from [PLAY_STORE_MASTER_GUIDE.md](./PLAY_STORE_MASTER_GUIDE.md).
+
+- **Website:** `https://vijay-1010110.github.io/reelcounter-docs/`
+- **Privacy Policy URL:** `https://vijay-1010110.github.io/reelcounter-docs/privacy-policy.html`
+- **Support / Help URL:** `https://vijay-1010110.github.io/reelcounter-docs/support.html`
 - **Developer Contact Email:** *(Insert your Google Play Console verified developer email before publishing)*
 
 ## 5. Required Visual Assets Checklist

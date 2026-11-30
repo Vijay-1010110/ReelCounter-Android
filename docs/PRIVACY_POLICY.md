@@ -2,13 +2,13 @@
 
 **Effective Date:** November 30, 2026  
 **Package Name:** `com.reelcounter.app`  
-**Live Policy URL (GitHub Pages):** https://vijay-1010110.github.io/ReelCounter-Android/privacy-policy.html
+**Live Policy URL:** https://vijay-1010110.github.io/reelcounter-docs/privacy-policy.html
 
 ---
 
 ## 1. Zero Network & Offline-First Guarantee
 
-ReelCounter intentionally omits `android.permission.INTERNET` and `android.permission.ACCESS_NETWORK_STATE` from [`AndroidManifest.xml`](../../app/src/main/AndroidManifest.xml). At the Android OS sandbox level, the app cannot connect to remote servers, cloud analytics endpoints, advertising networks, or third-party trackers. Every metric remains strictly on your device.
+ReelCounter intentionally omits `android.permission.INTERNET` and `android.permission.ACCESS_NETWORK_STATE` from AndroidManifest.xml. At the Android OS sandbox level, the app cannot connect to remote servers, cloud analytics endpoints, advertising networks, or third-party trackers. Every metric remains strictly on your device.
 
 ## 2. Information Processed Locally on Your Device
 
@@ -38,4 +38,4 @@ You can permanently erase all locally stored statistics at any time inside the a
 
 ## 6. Contact & Support
 
-Open an issue or privacy inquiry at: https://github.com/Vijay-1010110/ReelCounter-Android/issues
+Visit the public Support & FAQ page at https://vijay-1010110.github.io/reelcounter-docs/support.html or reach out via the developer email shown on the Google Play Store listing.

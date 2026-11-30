@@ -17,7 +17,7 @@ data class LegalDocument(
     val title: String,
     val effectiveDate: String,
     val liveUrl: String,
-    val gitHubMirrorUrl: String,
+    val supportUrl: String,
     val sections: List<LegalSection>
 )
 
@@ -72,20 +72,15 @@ object PlayStoreDocuments {
     const val EFFECTIVE_DATE = "November 30, 2026"
     const val DEVELOPER_NAME = "ReelCounter Contributors (Vijay)"
 
-    // Live GitHub Pages URLs (deployed from /docs on main)
-    const val PAGES_BASE_URL = "https://vijay-1010110.github.io/ReelCounter-Android"
+    // Public static policy hub URL (update this single base URL once deployed via
+    // Cloudflare Pages / Netlify / public docs-only repo while keeping app code private).
+    const val PAGES_BASE_URL = "https://vijay-1010110.github.io/reelcounter-docs"
+    const val WEBSITE_URL = "$PAGES_BASE_URL/"
     const val PRIVACY_POLICY_URL = "$PAGES_BASE_URL/privacy-policy.html"
     const val ACCESSIBILITY_DISCLOSURE_URL = "$PAGES_BASE_URL/accessibility-disclosure.html"
     const val DATA_SAFETY_URL = "$PAGES_BASE_URL/data-safety.html"
     const val TERMS_OF_USE_URL = "$PAGES_BASE_URL/terms.html"
-
-    // Live GitHub Repository & Issue Tracker URLs
-    const val SOURCE_REPO_URL = "https://github.com/Vijay-1010110/ReelCounter-Android"
-    const val SUPPORT_ISSUES_URL = "https://github.com/Vijay-1010110/ReelCounter-Android/issues"
-    const val PRIVACY_POLICY_GITHUB_URL = "$SOURCE_REPO_URL/blob/main/docs/PRIVACY_POLICY.md"
-    const val ACCESSIBILITY_GITHUB_URL = "$SOURCE_REPO_URL/blob/main/docs/playstore/ACCESSIBILITY_API_DECLARATION.md"
-    const val DATA_SAFETY_GITHUB_URL = "$SOURCE_REPO_URL/blob/main/docs/playstore/DATA_SAFETY_FORM.md"
-    const val TERMS_GITHUB_URL = "$SOURCE_REPO_URL/blob/main/docs/TERMS_OF_USE.md"
+    const val SUPPORT_URL = "$PAGES_BASE_URL/support.html"
 
     fun getDocument(type: LegalDocumentType): LegalDocument = when (type) {
         LegalDocumentType.PRIVACY_POLICY -> LegalDocument(
@@ -93,7 +88,7 @@ object PlayStoreDocuments {
             title = "Privacy Policy",
             effectiveDate = EFFECTIVE_DATE,
             liveUrl = PRIVACY_POLICY_URL,
-            gitHubMirrorUrl = PRIVACY_POLICY_GITHUB_URL,
+            supportUrl = SUPPORT_URL,
             sections = listOf(
                 LegalSection(
                     heading = "1. Offline-First & Zero Network Transmission",
@@ -124,7 +119,7 @@ object PlayStoreDocuments {
                 ),
                 LegalSection(
                     heading = "7. Contact & Support",
-                    body = "For privacy questions, bug reports, or verification of our open source code, visit:\n$SUPPORT_ISSUES_URL"
+                    body = "For privacy questions, troubleshooting, or deletion guidance, visit our public Support & FAQ portal:\n$SUPPORT_URL\nYou can also reach the developer via the support email listed on the Google Play Store page."
                 )
             )
         )
@@ -134,7 +129,7 @@ object PlayStoreDocuments {
             title = "Accessibility & Permission Disclosure",
             effectiveDate = EFFECTIVE_DATE,
             liveUrl = ACCESSIBILITY_DISCLOSURE_URL,
-            gitHubMirrorUrl = ACCESSIBILITY_GITHUB_URL,
+            supportUrl = SUPPORT_URL,
             sections = listOf(
                 LegalSection(
                     heading = "AccessibilityService API (BIND_ACCESSIBILITY_SERVICE)",
@@ -165,7 +160,7 @@ object PlayStoreDocuments {
             title = "Google Play Data Safety Summary",
             effectiveDate = EFFECTIVE_DATE,
             liveUrl = DATA_SAFETY_URL,
-            gitHubMirrorUrl = DATA_SAFETY_GITHUB_URL,
+            supportUrl = SUPPORT_URL,
             sections = listOf(
                 LegalSection(
                     heading = "Data Collection & Sharing Declaration",
@@ -190,7 +185,7 @@ object PlayStoreDocuments {
             title = "Terms of Use & Notices",
             effectiveDate = EFFECTIVE_DATE,
             liveUrl = TERMS_OF_USE_URL,
-            gitHubMirrorUrl = TERMS_GITHUB_URL,
+            supportUrl = SUPPORT_URL,
             sections = listOf(
                 LegalSection(
                     heading = "1. Intended Purpose & Digital Wellbeing",
@@ -205,8 +200,8 @@ object PlayStoreDocuments {
                     body = "$APP_NAME provides informational habit tracking only and does not provide medical or psychological diagnosis. The software is provided 'AS IS' without warranty of any kind."
                 ),
                 LegalSection(
-                    heading = "4. Open Source & Contact",
-                    body = "Source repository: $SOURCE_REPO_URL\nSupport & issues: $SUPPORT_ISSUES_URL"
+                    heading = "4. Help & Support",
+                    body = "Support & FAQ: $SUPPORT_URL\nOfficial Info Hub: $WEBSITE_URL"
                 )
             )
         )

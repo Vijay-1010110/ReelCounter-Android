@@ -2,20 +2,18 @@
 
 ---
 
-## 1. Enable Live Privacy Policy URLs on GitHub Pages (2-Click Step)
+## 1. Host Live Public Policy URLs (Keeping `ReelCounter-Android` Private!)
 
-All HTML policy files are already committed in `/docs` with `.nojekyll`:
-- [`docs/index.html`](../index.html)
-- [`docs/privacy-policy.html`](../privacy-policy.html)
-- [`docs/accessibility-disclosure.html`](../accessibility-disclosure.html)
-- [`docs/data-safety.html`](../data-safety.html)
-- [`docs/terms.html`](../terms.html)
+Since `ReelCounter-Android` is **private**, publish only the static `/docs` HTML/CSS files via **either**:
+- **Public Docs Repo (`Vijay-1010110/reelcounter-docs`)**: Copy [`docs/*.html`](../), [`docs/policy-style.css`](../policy-style.css), and [`docs/.nojekyll`](../.nojekyll) -> enable GitHub Pages (`main` / `(root)`).
+- **OR Cloudflare Pages / Netlify (`$0`, works with Private repos)**: Connect your private `ReelCounter-Android` repo with output folder `docs` and empty build command (see [PLAY_STORE_MASTER_GUIDE.md](./PLAY_STORE_MASTER_GUIDE.md)).
 
-To activate the live `https://vijay-1010110.github.io/ReelCounter-Android/...` URLs:
-1. Open GitHub repo **Settings -> Pages**.
-2. Under **Build and deployment -> Source**, choose **Deploy from a branch**.
-3. Select branch **`main`** and folder **`/docs`**, then click **Save**.
-4. Within ~60 seconds, verify `https://vijay-1010110.github.io/ReelCounter-Android/privacy-policy.html` loads cleanly and paste it into Play Console.
+Verify these load **HTTP 200 without login**:
+- `.../privacy-policy.html`
+- `.../accessibility-disclosure.html`
+- `.../data-safety.html`
+- `.../terms.html`
+- `.../support.html`
 
 ---
 
@@ -39,7 +37,7 @@ Output bundle: `app/build/outputs/bundle/release/app-release.aab` (configure `si
 
 | Section | Recommended Selection |
 |---|---|
-| **Privacy Policy** | `https://vijay-1010110.github.io/ReelCounter-Android/privacy-policy.html` |
+| **Privacy Policy** | `https://vijay-1010110.github.io/reelcounter-docs/privacy-policy.html` |
 | **App Access** | All functionality available without login / special credentials. Reviewers can optionally test with Accessibility + Overlay enabled on a real device or sample data mode. |
 | **Ads** | No, my app does not contain ads. |
 | **Content Rating (IARC)** | Utility / Productivity / Personal Wellbeing — No violence, sexual content, profanity, user-generated content, location sharing, or real-money transactions -> typically **PEGI 3 / Everyone (3+)**. |
