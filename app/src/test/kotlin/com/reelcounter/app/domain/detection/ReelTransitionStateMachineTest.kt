@@ -152,13 +152,32 @@ class ReelTransitionStateMachineTest {
             )
         )
 
-        // YouTube Shorts & X fallback cues + regular watch/timeline exclusion + multi-app tokens
-        assertTrue(TrackedAppCatalog.matchesShortVideoCueText("com.google.android.youtube", "Remix this short"))
-        assertTrue(TrackedAppCatalog.matchesShortVideoCueText("com.twitter.android", "Pause video"))
-        assertTrue(TrackedAppCatalog.matchesShortVideoCueText("com.facebook.katana", "Original audio"))
-        assertTrue(TrackedAppCatalog.matchesShortVideoCueText("com.snapchat.android", "Spotlight"))
+        // Strict cue fallback applies ONLY to YouTube Shorts & X Immersive Video (never Instagram/Facebook Home feeds!)
+        assertFalse(TrackedAppCatalog.supportsStrictCueFallback("com.instagram.android"))
+        assertFalse(TrackedAppCatalog.supportsStrictCueFallback("com.facebook.katana"))
+        assertTrue(TrackedAppCatalog.supportsStrictCueFallback("com.google.android.youtube"))
+        assertTrue(TrackedAppCatalog.supportsStrictCueFallback("com.twitter.android"))
+
+        assertTrue(TrackedAppCatalog.matchesPrimaryShortCue("com.google.android.youtube", "Remix this short"))
+        assertTrue(TrackedAppCatalog.matchesSecondaryShortCue("com.google.android.youtube", "Like this video"))
+        assertTrue(TrackedAppCatalog.matchesPrimaryShortCue("com.twitter.android", "Pause video"))
+        assertTrue(TrackedAppCatalog.matchesSecondaryShortCue("com.twitter.android", "Unmute audio"))
         assertTrue(TrackedAppCatalog.isRegularWatchScreenToken("com.google.android.youtube:id/watch_next_list"))
+        assertTrue(TrackedAppCatalog.isRegularWatchScreenToken("com.instagram.android:id/feed_timeline"))
+        assertTrue(TrackedAppCatalog.isRegularWatchScreenToken("com.instagram.android:id/row_feed_profile_header"))
         assertTrue(TrackedAppCatalog.isRegularWatchScreenToken("com.twitter.android:id/tweet_text"))
+        assertFalse(
+            TrackedAppCatalog.matchesReelSurfaceHint(
+                "com.instagram.android",
+                listOf("com.instagram.android:id/clips_video_container")
+            )
+        )
+        assertTrue(
+            TrackedAppCatalog.matchesReelSurfaceHint(
+                "com.instagram.android",
+                listOf("com.instagram.android:id/clips_viewer_view_pager")
+            )
+        )
         assertTrue(TrackedAppCatalog.isBrowserPackage("com.chrome.dev"))
         assertFalse(TrackedAppCatalog.isExcludedUiToken("com.pinterest:id/story_pin"))
         assertTrue(

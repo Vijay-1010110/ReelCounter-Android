@@ -355,7 +355,7 @@ class ReelAccessibilityService : AccessibilityService() {
                 lastSurfaceInspectMs = nowMs
                 val isExplicitPager = TrackedAppCatalog.isExplicitReelPagerNode(pkg, sourceId, sourceClass)
                 val isContainerEligible = if (source != null) {
-                    hasLargePlayerBounds || isExplicitPager || activeSurface.hasFullscreenVerticalPager
+                    hasLargePlayerBounds || isExplicitPager
                 } else {
                     activeSurface.isInReelSurface
                 }
@@ -422,8 +422,10 @@ class ReelAccessibilityService : AccessibilityService() {
                     hasFullscreenVerticalPager = scan.hasFullscreenVerticalPager
                 )
             } else {
-                val cueFallbackActive = scan.hasFullscreenVerticalPager &&
-                    scan.matchedShortVideoCue &&
+                val cueFallbackActive = TrackedAppCatalog.supportsStrictCueFallback(pkg) &&
+                    scan.hasFullscreenVerticalPager &&
+                    scan.matchedPrimaryCue &&
+                    scan.matchedSecondaryCue &&
                     !scan.hasRegularWatchScreen
                 val baseActive = scan.matchedPlayerToken ||
                     TrackedAppCatalog.isAlwaysShortVideoApp(pkg) ||
@@ -448,7 +450,8 @@ class ReelAccessibilityService : AccessibilityService() {
         var matchedShortUrl: Boolean = false
         var sawAddressBar: Boolean = false
         var hasFullscreenVerticalPager: Boolean = false
-        var matchedShortVideoCue: Boolean = false
+        var matchedPrimaryCue: Boolean = false
+        var matchedSecondaryCue: Boolean = false
         var hasRegularWatchScreen: Boolean = false
         var visitedNodes: Int = 0
     }
@@ -514,26 +517,34 @@ class ReelAccessibilityService : AccessibilityService() {
                 }
                 if (!acc.hasFullscreenVerticalPager && node.isScrollable) {
                     val clsLower = cls?.lowercase().orEmpty()
-                    if (clsLower.contains("recyclerview") ||
-                        clsLower.contains("viewpager") ||
-                        clsLower.contains("compose") ||
+                    val isPagerContainer = clsLower.contains("viewpager") ||
+                        clsLower.contains("recyclerview") ||
                         clsLower.contains("pager")
-                    ) {
+                    if (isPagerContainer) {
                         node.getBoundsInScreen(tempBounds)
-                        if (tempBounds.width() >= screenWidthPx * 0.80f &&
-                            tempBounds.height() >= screenHeightPx * 0.68f
+                        if (tempBounds.width() >= screenWidthPx * 0.85f &&
+                            tempBounds.height() >= screenHeightPx * 0.72f
                         ) {
                             acc.hasFullscreenVerticalPager = true
                         }
                     }
                 }
-                if (!acc.matchedShortVideoCue) {
+                if (TrackedAppCatalog.supportsStrictCueFallback(pkg) &&
+                    (!acc.matchedPrimaryCue || !acc.matchedSecondaryCue)
+                ) {
                     val desc = node.contentDescription?.toString()
                     val labelText = node.text?.toString()
-                    if (TrackedAppCatalog.matchesShortVideoCueText(pkg, desc) ||
-                        TrackedAppCatalog.matchesShortVideoCueText(pkg, labelText)
+                    if (!acc.matchedPrimaryCue &&
+                        (TrackedAppCatalog.matchesPrimaryShortCue(pkg, desc) ||
+                            TrackedAppCatalog.matchesPrimaryShortCue(pkg, labelText))
                     ) {
-                        acc.matchedShortVideoCue = true
+                        acc.matchedPrimaryCue = true
+                    }
+                    if (!acc.matchedSecondaryCue &&
+                        (TrackedAppCatalog.matchesSecondaryShortCue(pkg, desc) ||
+                            TrackedAppCatalog.matchesSecondaryShortCue(pkg, labelText))
+                    ) {
+                        acc.matchedSecondaryCue = true
                     }
                 }
             }
@@ -775,7 +786,10 @@ class ReelAccessibilityService : AccessibilityService() {
 
         val sessionSec = ((nowMs - snap.sessionStartMs).coerceAtLeast(0L)) / 1000L
         val unflushedSec = ((nowMs - snap.lastFlushMs).coerceAtLeast(0L)) / 1000L
-        val appStats = cachedTodayBaseSummary.appBreakdown.firstOrNull { it.packageName == pkg }
+        val canonicalPkg = TrackedAppCatalog.canonicalPackage(pkg)
+        val appStats = cachedTodayBaseSummary.appBreakdown.firstOrNull {
+            TrackedAppCatalog.canonicalPackage(it.packageName) == canonicalPkg
+        }
         val liveState = DynamicIslandState(
             isVisible = true,
             activePackageName = pkg,
@@ -833,6 +847,13 @@ class ReelAccessibilityService : AccessibilityService() {
         triggerWidget: Boolean
     ) {
         val todayDay = LocalDate.now().toEpochDay()
+        if (cachedTodayDay == todayDay) {
+            cachedTodayBaseSummary = cachedTodayBaseSummary.copy(
+                totalScreenTimeSeconds = cachedTodayBaseSummary.totalScreenTimeSeconds + delta.elapsedSeconds,
+                totalReels = cachedTodayBaseSummary.totalReels + delta.reelDelta,
+                totalOpens = cachedTodayBaseSummary.totalOpens + delta.openDelta
+            )
+        }
         serviceScope.launch {
             repository.recordDelta(
                 epochDay = todayDay,

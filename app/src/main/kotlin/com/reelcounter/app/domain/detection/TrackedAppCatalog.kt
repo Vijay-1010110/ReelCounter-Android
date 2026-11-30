@@ -106,12 +106,10 @@ object TrackedAppCatalog {
         "com.instagram.android" to listOf(
             "clips_viewer",
             "clips_swipe_refresh",
-            "clips_video_container",
             "clips_right_action",
             "clips_ufi",
             "clips_item_overlay",
-            "clips_action_bar",
-            "clips_player"
+            "clips_action_bar"
         ),
         "com.google.android.youtube" to listOf(
             "reel_watch_fragment",
@@ -127,6 +125,8 @@ object TrackedAppCatalog {
             "reel_multi_format",
             "reel_pivot_button",
             "reel_dyn_",
+            "reel_feedback_",
+            "reel_channel_bar",
             "shorts_player",
             "shorts_screen",
             "shorts_container",
@@ -306,78 +306,59 @@ object TrackedAppCatalog {
         "next_gen_watch_layout",
         "watch_next_list",
         "search_results_list",
+        "rich_grid",
+        "home_feed",
+        "feed_timeline",
+        "row_feed_",
+        "main_feed",
+        "explore_grid",
+        "reel_viewer_",
+        "news_feed",
+        "feed_recycler",
+        "post_detail",
+        "comment_tree",
         "tweet_text",
         "timeline_list",
-        "home_timeline"
+        "home_timeline",
+        "compose_tweet"
     )
 
-    private val shortVideoCueLabels: Map<String, List<String>> = mapOf(
+    private val shortVideoPrimaryCues: Map<String, List<String>> = mapOf(
         "com.google.android.youtube" to listOf(
             "remix",
-            "like this video",
             "dislike this video",
-            "shorts",
             "play short",
             "pause short"
         ),
         "com.twitter.android" to listOf(
             "pause video",
             "play video",
+            "replay video"
+        )
+    )
+
+    private val shortVideoSecondaryCues: Map<String, List<String>> = mapOf(
+        "com.google.android.youtube" to listOf(
+            "like this video",
+            "shorts",
+            "comment"
+        ),
+        "com.twitter.android" to listOf(
             "mute audio",
             "unmute audio",
-            "replay video",
             "video settings",
             "playback speed",
             "mute",
             "unmute"
-        ),
-        "com.facebook.katana" to listOf(
-            "reels",
-            "remix",
-            "original audio",
-            "save reel",
-            "like this reel"
-        ),
-        "com.snapchat.android" to listOf(
-            "spotlight",
-            "remix",
-            "send snap"
-        ),
-        "com.reddit.frontpage" to listOf(
-            "mute",
-            "unmute",
-            "replay video",
-            "pause video",
-            "play video"
-        ),
-        "com.linkedin.android" to listOf(
-            "pause video",
-            "play video",
-            "mute",
-            "unmute"
-        ),
-        "com.pinterest" to listOf(
-            "watch",
-            "mute",
-            "unmute",
-            "pause video",
-            "play video"
         )
     )
 
-    private val defaultShortVideoCueLabels: List<String> = listOf(
-        "original audio",
-        "remix",
-        "like this reel",
-        "like this video",
-        "mute audio",
-        "unmute audio",
-        "pause video",
-        "play video",
-        "spotlight"
-    )
-
     fun canonicalPackage(packageName: String): String = packageAliases[packageName] ?: packageName
+
+    fun supportsStrictCueFallback(packageName: String): Boolean {
+        val canonical = canonicalPackage(packageName)
+        return canonical == "com.google.android.youtube" || canonical == "com.twitter.android"
+    }
 
     fun findDefault(packageName: String): TrackedApp? = defaultByPackage[canonicalPackage(packageName)]
 
@@ -403,14 +384,26 @@ object TrackedAppCatalog {
         return regularNonShortWatchTokens.any { lower.contains(it) }
     }
 
-    fun matchesShortVideoCueText(packageName: String, labelOrDesc: String?): Boolean {
+    fun matchesPrimaryShortCue(packageName: String, labelOrDesc: String?): Boolean {
         if (labelOrDesc.isNullOrBlank()) return false
         val lower = labelOrDesc.trim().lowercase()
         if (lower.length > 96) return false
-        val canonical = canonicalPackage(packageName)
-        val cues = shortVideoCueLabels[canonical] ?: defaultShortVideoCueLabels
+        val cues = shortVideoPrimaryCues[canonicalPackage(packageName)] ?: return false
         return cues.any { lower.contains(it) }
     }
+
+    fun matchesSecondaryShortCue(packageName: String, labelOrDesc: String?): Boolean {
+        if (labelOrDesc.isNullOrBlank()) return false
+        val lower = labelOrDesc.trim().lowercase()
+        if (lower.length > 96) return false
+        val cues = shortVideoSecondaryCues[canonicalPackage(packageName)] ?: return false
+        return cues.any { lower.contains(it) }
+    }
+
+    /** Backwards-compatible convenience check used in tests for cue presence. */
+    fun matchesShortVideoCueText(packageName: String, labelOrDesc: String?): Boolean =
+        matchesPrimaryShortCue(packageName, labelOrDesc) ||
+            matchesSecondaryShortCue(packageName, labelOrDesc)
 
     fun matchesShortVideoUrl(urlText: String?): Boolean {
         if (urlText.isNullOrBlank()) return false
