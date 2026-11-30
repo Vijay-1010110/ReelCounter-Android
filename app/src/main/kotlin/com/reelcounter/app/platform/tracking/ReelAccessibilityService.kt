@@ -1,0 +1,578 @@
+package com.reelcounter.app.platform.tracking
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Rect
+import android.os.PowerManager
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import com.reelcounter.app.ReelCounterApplication
+import com.reelcounter.app.data.repository.StatsRepositoryImpl
+import com.reelcounter.app.domain.detection.ReelTransitionStateMachine
+import com.reelcounter.app.domain.detection.TrackedAppCatalog
+import com.reelcounter.app.domain.model.DailyTotalSummary
+import com.reelcounter.app.domain.model.DynamicIslandState
+import com.reelcounter.app.platform.notification.DoomscrollAlertManager
+import com.reelcounter.app.platform.overlay.DynamicIslandOverlayController
+import com.reelcounter.app.widget.ReelCounterWidgetProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import kotlin.math.abs
+
+/**
+ * Event-driven AccessibilityService designed for <1% daily battery overhead.
+ *
+ * Key battery & accuracy safeguards:
+ * 1. Immediate early return on non-social packages before any node inspection.
+ * 2. Throttled non-sticky surface detection: checks actual fullscreen short-video player IDs / URLs
+ *    and excludes comments, DMs, profile grids, search, and normal feed lists.
+ * 3. Screen-off BroadcastReceiver flushes pending metrics and tears down overlay + timer immediately.
+ * 4. Click & scroll-target eye tracking via OS bounds comparison (no background polling).
+ */
+class ReelAccessibilityService : AccessibilityService() {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val stateMachine = ReelTransitionStateMachine()
+    private val tempBounds = Rect()
+
+    private lateinit var repository: StatsRepositoryImpl
+    private lateinit var alertManager: DoomscrollAlertManager
+    private lateinit var islandController: DynamicIslandOverlayController
+
+    private var tickJob: Job? = null
+    private var delayedSurfaceJob: Job? = null
+    private var isScreenInteractive = true
+    private var cachedTodayDay: Long = -1L
+    private var cachedTodayBaseSummary: DailyTotalSummary = DailyTotalSummary.empty(0L)
+    private var lastWidgetUpdateMs: Long = 0L
+    private var lastSurfaceInspectMs: Long = 0L
+
+    private data class ScreenSurfaceResult(
+        val isInReelSurface: Boolean,
+        val hasShortUrl: Boolean = false
+    )
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    isScreenInteractive = false
+                    stopActiveTracking()
+                }
+                Intent.ACTION_SCREEN_ON,
+                Intent.ACTION_USER_PRESENT -> {
+                    isScreenInteractive = true
+                }
+            }
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        val container = (application as ReelCounterApplication).container
+        repository = container.statsRepository
+        alertManager = container.alertManager
+        islandController = DynamicIslandOverlayController(
+            context = this,
+            onStepBackClicked = {
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            },
+            onDismissSessionClicked = {
+                alertManager.clearLiveSessionNotification()
+            }
+        )
+
+        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+        isScreenInteractive = powerManager.isInteractive
+
+        serviceInfo = serviceInfo.apply {
+            eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+                AccessibilityEvent.TYPE_VIEW_SCROLLED or
+                AccessibilityEvent.TYPE_VIEW_CLICKED or
+                AccessibilityEvent.TYPE_VIEW_LONG_CLICKED or
+                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
+            notificationTimeout = 250
+            flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+        }
+
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        registerReceiver(screenReceiver, filter)
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null || !isScreenInteractive) return
+
+        val pkg = event.packageName?.toString() ?: return
+        // Ignore system UI transient shades/keyboards without ending social session on scroll events
+        if (pkg == "com.android.systemui" || pkg == packageName) return
+
+        val isBrowser = TrackedAppCatalog.isBrowserPackage(pkg)
+        val isExplicitTracked = repository.isEnabledSocialPackage(pkg)
+        val nowMs = System.currentTimeMillis()
+
+        // Early return for untracked non-browser apps before inspecting UI trees
+        if (!isExplicitTracked && !isBrowser) {
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                val previousPkg = stateMachine.snapshot().activePackage
+                val delta = stateMachine.onForegroundPackageChanged(pkg, false, nowMs)
+                if (delta != null) flushDeltaAsync(delta, triggerWidget = true)
+                if (previousPkg != null) stopTickerAndHideOverlay()
+            }
+            return
+        }
+
+        // For browsers that aren't explicitly enabled in Tracked Apps, ONLY track while at a short-video URL
+        val surfaceEval = if (isBrowser && !isExplicitTracked) {
+            inspectActiveScreenSurface(pkg)
+        } else {
+            null
+        }
+        val isSocial = isExplicitTracked || (surfaceEval?.hasShortUrl == true)
+
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                val previousSnapshotPkg = stateMachine.snapshot().activePackage
+                val delta = stateMachine.onForegroundPackageChanged(
+                    newPackage = pkg,
+                    isTrackedSocialApp = isSocial,
+                    nowMs = nowMs
+                )
+                if (delta != null) {
+                    flushDeltaAsync(delta, triggerWidget = true)
+                }
+
+                if (!isSocial) {
+                    if (previousSnapshotPkg != null) {
+                        stopTickerAndHideOverlay()
+                    }
+                    return
+                }
+
+                if (previousSnapshotPkg != pkg) {
+                    islandController.resetSuppression()
+                    refreshTodayCacheIfNeeded()
+                }
+
+                val activeSurface = surfaceEval ?: inspectActiveScreenSurface(pkg, event)
+                lastSurfaceInspectMs = nowMs
+                stateMachine.onReelSurfaceDetected(activeSurface.isInReelSurface)
+                ensureTickerRunning()
+                publishLiveState(nowMs)
+            }
+
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
+                if (!isSocial) {
+                    if (isBrowser && stateMachine.snapshot().activePackage == pkg) {
+                        val delta = stateMachine.onForegroundPackageChanged(pkg, false, nowMs)
+                        if (delta != null) flushDeltaAsync(delta, triggerWidget = true)
+                        stopTickerAndHideOverlay()
+                    }
+                    return
+                }
+                if (nowMs - lastSurfaceInspectMs < SURFACE_RECHECK_COOLDOWN_MS) return
+                lastSurfaceInspectMs = nowMs
+
+                val prevInReels = stateMachine.snapshot().isInReelSurface
+                val activeSurface = surfaceEval ?: inspectActiveScreenSurface(pkg)
+                stateMachine.onReelSurfaceDetected(activeSurface.isInReelSurface)
+                if (prevInReels != activeSurface.isInReelSurface) {
+                    publishLiveState(nowMs)
+                }
+            }
+
+            AccessibilityEvent.TYPE_VIEW_CLICKED,
+            AccessibilityEvent.TYPE_VIEW_LONG_CLICKED -> {
+                if (!isSocial) return
+                try {
+                    event.source?.let { src ->
+                        try {
+                            src.getBoundsInScreen(tempBounds)
+                            if (!tempBounds.isEmpty) {
+                                islandController.lookAtScreenPoint(
+                                    tempBounds.exactCenterX(),
+                                    tempBounds.exactCenterY()
+                                )
+                            }
+                        } finally {
+                            @Suppress("DEPRECATION")
+                            src.recycle()
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
+
+                // Navigation clicks often open/close Reels, Shorts, or Comments right after click animation
+                delayedSurfaceJob?.cancel()
+                delayedSurfaceJob = serviceScope.launch {
+                    delay(220L)
+                    if (!isScreenInteractive || stateMachine.snapshot().activePackage != pkg) return@launch
+                    val res = inspectActiveScreenSurface(pkg)
+                    lastSurfaceInspectMs = System.currentTimeMillis()
+                    if (stateMachine.snapshot().isInReelSurface != res.isInReelSurface) {
+                        stateMachine.onReelSurfaceDetected(res.isInReelSurface)
+                        publishLiveState(lastSurfaceInspectMs)
+                    }
+                }
+            }
+
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
+                if (!isSocial) return
+                if (stateMachine.snapshot().activePackage != pkg) {
+                    val delta = stateMachine.onForegroundPackageChanged(pkg, true, nowMs)
+                    if (delta != null) flushDeltaAsync(delta, triggerWidget = true)
+                    refreshTodayCacheIfNeeded()
+                    ensureTickerRunning()
+                }
+
+                // Ignore pure horizontal scrolls (photo carousels, Story rows)
+                val absDx = abs(event.scrollDeltaX)
+                val absDy = abs(event.scrollDeltaY)
+                if (absDx > absDy && absDx > 0) return
+
+                val source = try {
+                    event.source
+                } catch (_: Throwable) {
+                    null
+                }
+                var sourceId: String? = null
+                var sourceClass: String? = null
+                var hasLargePlayerBounds = false
+                try {
+                    if (source != null) {
+                        sourceId = source.viewIdResourceName
+                        sourceClass = source.className?.toString()
+                        source.getBoundsInScreen(tempBounds)
+                        val dm = resources.displayMetrics
+                        if (!tempBounds.isEmpty) {
+                            hasLargePlayerBounds = tempBounds.width() >= dm.widthPixels * 0.72f &&
+                                tempBounds.height() >= dm.heightPixels * 0.56f
+                            // Direct eye gaze gently toward dragged/scrolled content
+                            val gazeTargetY = if (event.scrollDeltaY >= 0) {
+                                tempBounds.top.toFloat()
+                            } else {
+                                tempBounds.bottom.toFloat()
+                            }
+                            islandController.lookAtScreenPoint(
+                                tempBounds.exactCenterX(),
+                                gazeTargetY,
+                                holdMs = 360L
+                            )
+                        }
+                    } else {
+                        sourceClass = event.className?.toString()
+                    }
+                } finally {
+                    try {
+                        @Suppress("DEPRECATION")
+                        source?.recycle()
+                    } catch (_: Throwable) {
+                    }
+                }
+
+                // Never count scrolls originating from Comments sheets, DMs, search bars, or carousels
+                if (TrackedAppCatalog.isExcludedUiToken(sourceId) ||
+                    TrackedAppCatalog.isExcludedUiToken(sourceClass)
+                ) {
+                    return
+                }
+
+                val isVerticalMove = event.scrollDeltaY != 0 || event.fromIndex >= 0
+                if (!isVerticalMove) return
+
+                val activeSurface = surfaceEval ?: inspectActiveScreenSurface(pkg)
+                lastSurfaceInspectMs = nowMs
+                val isExplicitPager = TrackedAppCatalog.isExplicitReelPagerNode(pkg, sourceId, sourceClass)
+                val isContainerEligible = if (source != null) {
+                    hasLargePlayerBounds || isExplicitPager
+                } else {
+                    activeSurface.isInReelSurface
+                }
+
+                val confirmedReels = activeSurface.isInReelSurface && isContainerEligible
+                val wasInReels = stateMachine.snapshot().isInReelSurface
+                val counted = stateMachine.onVerticalScrollCandidate(
+                    nowMs = nowMs,
+                    surfaceConfirmed = confirmedReels,
+                    fromIndex = event.fromIndex
+                )
+                if (counted || wasInReels != confirmedReels) {
+                    publishLiveState(nowMs)
+                }
+            }
+        }
+    }
+
+    private fun inspectActiveScreenSurface(
+        pkg: String,
+        event: AccessibilityEvent? = null
+    ): ScreenSurfaceResult {
+        val isBrowser = TrackedAppCatalog.isBrowserPackage(pkg)
+        val root = try {
+            rootInActiveWindow
+        } catch (_: Throwable) {
+            null
+        }
+
+        if (root == null) {
+            val eventClass = event?.className?.toString()
+            val explicitMatch = eventClass != null &&
+                TrackedAppCatalog.matchesReelSurfaceHint(pkg, listOf(eventClass))
+            return ScreenSurfaceResult(
+                isInReelSurface = explicitMatch || TrackedAppCatalog.isAlwaysShortVideoApp(pkg)
+            )
+        }
+
+        return try {
+            val scan = SurfaceScanAccumulator()
+            scanTree(root, pkg, isBrowser, depth = 0, maxDepth = 5, acc = scan)
+            if (isBrowser) {
+                val activeReels = if (scan.sawAddressBar) {
+                    scan.matchedShortUrl
+                } else {
+                    // Browser toolbar sometimes auto-hides mid-scroll; keep last URL surface if already open
+                    stateMachine.snapshot().activePackage == pkg && stateMachine.snapshot().isInReelSurface
+                }
+                ScreenSurfaceResult(
+                    isInReelSurface = activeReels,
+                    hasShortUrl = activeReels
+                )
+            } else {
+                val baseActive = scan.matchedPlayerToken || TrackedAppCatalog.isAlwaysShortVideoApp(pkg)
+                ScreenSurfaceResult(
+                    isInReelSurface = baseActive && !scan.hasExcludedOverlay
+                )
+            }
+        } finally {
+            try {
+                @Suppress("DEPRECATION")
+                root.recycle()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private class SurfaceScanAccumulator {
+        var matchedPlayerToken: Boolean = false
+        var hasExcludedOverlay: Boolean = false
+        var matchedShortUrl: Boolean = false
+        var sawAddressBar: Boolean = false
+    }
+
+    private fun scanTree(
+        node: AccessibilityNodeInfo,
+        pkg: String,
+        isBrowser: Boolean,
+        depth: Int,
+        maxDepth: Int,
+        acc: SurfaceScanAccumulator
+    ) {
+        val id = node.viewIdResourceName
+        val cls = node.className?.toString()
+
+        if (isBrowser) {
+            val idLower = id?.lowercase().orEmpty()
+            val isAddressBar = idLower.contains("url_bar") ||
+                idLower.contains("location_bar") ||
+                idLower.contains("url_view") ||
+                idLower.contains("address") ||
+                idLower.contains("omnibox") ||
+                (cls?.contains("EditText") == true && idLower.contains("url"))
+            if (isAddressBar) {
+                val urlText = node.text?.toString()
+                if (!urlText.isNullOrBlank()) {
+                    acc.sawAddressBar = true
+                    if (TrackedAppCatalog.matchesShortVideoUrl(urlText)) {
+                        acc.matchedShortUrl = true
+                    }
+                }
+            }
+        } else {
+            val isControl = cls?.endsWith("Button") == true || cls?.endsWith("ImageView") == true
+            if (!isControl && TrackedAppCatalog.isOpenOverlayExclusionToken(id)) {
+                acc.hasExcludedOverlay = true
+            } else {
+                val tokens = listOfNotNull(id, cls)
+                if (tokens.isNotEmpty() && TrackedAppCatalog.matchesReelSurfaceHint(pkg, tokens)) {
+                    acc.matchedPlayerToken = true
+                }
+            }
+        }
+
+        if ((isBrowser && acc.matchedShortUrl) || acc.hasExcludedOverlay) return
+        if (depth >= maxDepth) return
+
+        val count = node.childCount.coerceAtMost(14)
+        for (i in 0 until count) {
+            val child = node.getChild(i) ?: continue
+            try {
+                scanTree(child, pkg, isBrowser, depth + 1, maxDepth, acc)
+            } finally {
+                @Suppress("DEPRECATION")
+                child.recycle()
+            }
+            if ((isBrowser && acc.matchedShortUrl) || acc.hasExcludedOverlay) return
+        }
+    }
+
+    private fun ensureTickerRunning() {
+        if (tickJob?.isActive == true) return
+        tickJob = serviceScope.launch {
+            var secondsTicked = 0
+            while (isActive && isScreenInteractive) {
+                delay(1000L)
+                val now = System.currentTimeMillis()
+                if (stateMachine.snapshot().activePackage == null) break
+                secondsTicked += 1
+                if (secondsTicked % FLUSH_INTERVAL_SECONDS == 0) {
+                    stateMachine.flushIntermediate(now)?.let { delta ->
+                        flushDeltaAsync(delta, triggerWidget = false)
+                    }
+                }
+                publishLiveState(now)
+            }
+        }
+    }
+
+    private fun stopActiveTracking() {
+        val delta = stateMachine.endCurrentSession(System.currentTimeMillis())
+        if (delta != null) {
+            flushDeltaAsync(delta, triggerWidget = true)
+        }
+        stopTickerAndHideOverlay()
+    }
+
+    private fun stopTickerAndHideOverlay() {
+        tickJob?.cancel()
+        tickJob = null
+        delayedSurfaceJob?.cancel()
+        delayedSurfaceJob = null
+        repository.updateDynamicIslandState(DynamicIslandState(isVisible = false))
+        islandController.hide()
+        alertManager.clearLiveSessionNotification()
+    }
+
+    private fun publishLiveState(nowMs: Long) {
+        val snap = stateMachine.snapshot()
+        val pkg = snap.activePackage ?: return
+        val appMeta = repository.getTrackedAppMeta(pkg)
+        val currentGoals = (application as ReelCounterApplication).container.goalsPreferences.goalsFlow.value
+        val todayDay = LocalDate.now().toEpochDay()
+        if (cachedTodayDay != todayDay) {
+            refreshTodayCacheIfNeeded()
+        }
+
+        val sessionSec = ((nowMs - snap.sessionStartMs).coerceAtLeast(0L)) / 1000L
+        val unflushedSec = ((nowMs - snap.lastFlushMs).coerceAtLeast(0L)) / 1000L
+        val appStats = cachedTodayBaseSummary.appBreakdown.firstOrNull { it.packageName == pkg }
+        val liveState = DynamicIslandState(
+            isVisible = true,
+            activePackageName = pkg,
+            activeAppName = appMeta?.displayName ?: pkg.substringAfterLast('.'),
+            activeShortCode = appMeta?.shortCode ?: pkg.takeLast(2).uppercase(),
+            accentHex = appMeta?.accentHex ?: 0xFF10B981,
+            sessionSeconds = sessionSec,
+            sessionReels = snap.sessionReels,
+            appTodaySeconds = (appStats?.screenTimeSeconds ?: 0L) + unflushedSec,
+            appTodayReels = (appStats?.reelCount ?: 0) + snap.unflushedReels,
+            todayTotalSeconds = cachedTodayBaseSummary.totalScreenTimeSeconds + unflushedSec,
+            todayTotalReels = cachedTodayBaseSummary.totalReels + snap.unflushedReels,
+            dailyReelLimit = currentGoals.dailyReelLimit,
+            dailyTimeLimitSeconds = currentGoals.dailyScreenTimeMinutes * 60L,
+            isInReelSurface = snap.isInReelSurface
+        )
+
+        repository.updateDynamicIslandState(liveState)
+
+        val overlayAllowed = currentGoals.dynamicIslandEnabled &&
+            android.provider.Settings.canDrawOverlays(this)
+        val showLiveNotif = currentGoals.notificationsEnabled && (
+            currentGoals.liveStatusNotificationEnabled ||
+                (currentGoals.dynamicIslandEnabled && !overlayAllowed)
+            )
+        if (currentGoals.dynamicIslandEnabled && overlayAllowed) {
+            islandController.update(liveState)
+            alertManager.updateLiveSessionNotification(liveState, showLiveNotif = showLiveNotif)
+        } else {
+            islandController.hide()
+            alertManager.updateLiveSessionNotification(liveState, showLiveNotif = showLiveNotif)
+        }
+
+        alertManager.evaluateThresholds(
+            state = liveState,
+            goals = currentGoals,
+            sessionStartMs = snap.sessionStartMs,
+            todayEpochDay = todayDay
+        )
+    }
+
+    private fun refreshTodayCacheIfNeeded() {
+        val todayDay = LocalDate.now().toEpochDay()
+        cachedTodayDay = todayDay
+        serviceScope.launch(Dispatchers.IO) {
+            cachedTodayBaseSummary = repository.getDaySummarySync(todayDay)
+        }
+    }
+
+    private fun flushDeltaAsync(
+        delta: ReelTransitionStateMachine.FlushDelta,
+        triggerWidget: Boolean
+    ) {
+        val todayDay = LocalDate.now().toEpochDay()
+        serviceScope.launch {
+            repository.recordDelta(
+                epochDay = todayDay,
+                packageName = delta.packageName,
+                addedSeconds = delta.elapsedSeconds,
+                addedReels = delta.reelDelta,
+                addedOpens = delta.openDelta
+            )
+            cachedTodayBaseSummary = repository.getDaySummarySync(todayDay)
+            if (triggerWidget) {
+                val yesterdaySummary = repository.getDaySummarySync(todayDay - 1L)
+                val goals = (application as ReelCounterApplication).container.goalsPreferences.goalsFlow.value
+                alertManager.maybeSendDailyGrowthReminder(cachedTodayBaseSummary, yesterdaySummary, goals)
+                val now = System.currentTimeMillis()
+                if (now - lastWidgetUpdateMs >= WIDGET_UPDATE_COOLDOWN_MS) {
+                    lastWidgetUpdateMs = now
+                    ReelCounterWidgetProvider.requestUpdate(applicationContext)
+                }
+            }
+        }
+    }
+
+    override fun onInterrupt() {
+        stopActiveTracking()
+    }
+
+    override fun onDestroy() {
+        try {
+            unregisterReceiver(screenReceiver)
+        } catch (_: Throwable) {
+        }
+        stopActiveTracking()
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val FLUSH_INTERVAL_SECONDS = 15
+        private const val WIDGET_UPDATE_COOLDOWN_MS = 60_000L
+        private const val SURFACE_RECHECK_COOLDOWN_MS = 750L
+    }
+}

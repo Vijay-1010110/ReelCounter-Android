@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">ReelCounter</string>
+    <string name="accessibility_service_description">Detects when you open social media apps and counts Reels or Shorts locally on-device with minimal battery usage. No messages, usernames, or screen images are ever read or stored.</string>
+    <string name="widget_description">Shows today\'s social media screen time, reels watched, app opens, and day-over-day comparison.</string>
+</resources>

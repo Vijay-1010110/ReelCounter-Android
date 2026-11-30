@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ReelCounter · Design &amp; Animation Playground</title>
+  <link rel="stylesheet" href="styles/playground.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <div>
+        <div class="brand-title">ReelCounter · Design &amp; Animation Playground</div>
+        <div class="brand-sub">Prototype, test &amp; compare live UI motion before porting to Android</div>
+      </div>
+    </div>
+
+    <nav class="module-tabs" aria-label="Playground Modules">
+      <button class="tab-btn active" data-module="watcher-emoji">01 · Watcher Emoji Lab</button>
+      <button class="tab-btn" data-module="future-lab">+ Upcoming Labs</button>
+    </nav>
+  </header>
+
+  <!-- MODULE 01: WATCHER EMOJI LAB -->
+  <main id="module-watcher-emoji" class="workspace">
+    <section class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Stage &amp; Evolution Views</div>
+        <div class="segmented" role="tablist" aria-label="View Mode">
+          <button class="active" data-view="studio">Studio</button>
+          <button data-view="compare">Old vs New</button>
+          <button data-view="sequence">All Designs &amp; Expressions</button>
+        </div>
+      </div>
+
+      <!-- VIEW 1: STUDIO -->
+      <div id="view-studio">
+        <div id="hero-stage-card" class="stage-card">
+          <div class="stage-top-bar">
+            <span id="stage-status-badge" class="stage-badge">v02 · Classic 3D Orb · Calm</span>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button id="btn-opt-toggle" class="btn" style="padding:4px 10px;font-size:11.5px;" title="Disable bloom/shadowBlur, gradients, scanlines & extra loops for Android battery savings">
+                Render: Rich FX
+              </button>
+              <button id="btn-stage-theme" class="btn" style="padding:4px 10px;font-size:11.5px;">
+                Light / Dark Stage
+              </button>
+            </div>
+          </div>
+
+          <canvas id="hero-canvas" class="hero-canvas" title="Move cursor to track · Click to poke · Scroll wheel to swipe"></canvas>
+
+          <div class="stage-hint">
+            Move cursor for eye tracking · Click emoji to startle · Press <b>Space</b> or scroll wheel to swipe reel
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button id="btn-scroll-up" class="btn btn-primary">▲ Swipe Next Reel (Space)</button>
+          <button id="btn-scroll-down" class="btn">▼ Swipe Back</button>
+          <button id="btn-blink" class="btn">Blink (B)</button>
+          <button id="btn-wink" class="btn">Wink 😉</button>
+          <button id="btn-startle" class="btn">Startle ⚡</button>
+          <button id="btn-story-play" class="btn btn-accent">▶ Play Doomscroll Sequence</button>
+        </div>
+
+        <div id="story-banner" class="story-banner hidden">
+          <span id="story-banner-text">Reel #1 · Calm start</span>
+          <button id="btn-story-stop" class="btn" style="padding:4px 10px;font-size:11.5px;">Stop</button>
+        </div>
+
+        <!-- Real-World Dynamic Island Pill Context -->
+        <div class="island-lab">
+          <div class="island-phone-frame">
+            <div style="font-size:11px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.05em;">
+              Real-Scale Dynamic Island Pill Preview (32px)
+            </div>
+            <div id="island-pill" class="dynamic-island-pill">
+              <canvas id="pill-canvas" class="pill-emoji-canvas"></canvas>
+              <div class="pill-meta">
+                <span id="pill-app" class="pill-app">Instagram</span>
+                <span id="pill-timer" class="pill-timer">02:18</span>
+                <span id="pill-reels" class="pill-reels">6 reels</span>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px;flex:1 1 320px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <span style="font-size:11.5px;color:var(--text-dim);">Simulated Foreground Social App</span>
+              <label class="toggle-chip" style="padding:3px 8px;font-size:11px;">
+                <input type="checkbox" id="chk-auto-app" />
+                <span>Auto-Match App Logo</span>
+              </label>
+            </div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              <button class="btn app-switch active" data-app="Instagram">Instagram</button>
+              <button class="btn app-switch" data-app="YT Shorts">YouTube</button>
+              <button class="btn app-switch" data-app="TikTok">TikTok</button>
+              <button class="btn app-switch" data-app="Facebook">Facebook</button>
+              <button class="btn app-switch" data-app="Snapchat">Snapchat</button>
+              <button class="btn app-switch" data-app="X (Twitter)">X</button>
+              <button class="btn app-switch" data-app="Reddit">Reddit</button>
+              <button class="btn app-switch" data-app="Threads">Threads</button>
+              <button class="btn app-switch" data-app="LinkedIn">LinkedIn</button>
+              <button class="btn app-switch" data-app="Pinterest">Pinterest</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 2: OLD VS NEW SIDE-BY-SIDE -->
+      <div id="view-compare" class="hidden">
+        <div class="compare-grid three-col">
+          <div class="compare-card">
+            <span class="tag-pill">v01 · Current App (WatcherEmoji.kt)</span>
+            <canvas id="compare-old-canvas"></canvas>
+            <div style="font-size:12px;color:var(--text-dim);">
+              Flat circle · Fixed 4.2s blink · 3 mouth states · No brows, eyelids, or cursor tracking
+            </div>
+          </div>
+
+          <div class="compare-card">
+            <span class="tag-pill new">v02 · Skinnable Live Rig (Rich FX)</span>
+            <canvas id="compare-new-canvas"></canvas>
+            <div id="compare-new-caption" style="font-size:12px;color:var(--text-dim);">
+              Gradients · Bloom/glow · Squash &amp; stretch · Ambient particles · Full 13 expressions
+            </div>
+          </div>
+
+          <div class="compare-card">
+            <span class="tag-pill opt">v03 · Battery-Optimized (Cheap)</span>
+            <canvas id="compare-opt-canvas"></canvas>
+            <div style="font-size:12px;color:var(--text-dim);">
+              Zero shadowBlur/bloom · Flat fills · No particle/wobble loops · Ready for Android Canvas
+            </div>
+          </div>
+        </div>
+
+        <div class="action-row" style="margin-top:14px;">
+          <button id="btn-compare-swipe" class="btn btn-primary">▲ Sync Swipe All 3</button>
+          <button id="btn-compare-blink" class="btn">Sync Blink</button>
+          <button class="btn compare-tier" data-tier="0">Tier 0: Calm</button>
+          <button class="btn compare-tier" data-tier="1">Tier 1: 75% Warning</button>
+          <button class="btn compare-tier" data-tier="2">Tier 2: Over Limit</button>
+        </div>
+      </div>
+
+      <!-- VIEW 3: ALL DESIGNS & EXPRESSIONS IN SEQUENCE -->
+      <div id="view-sequence" class="hidden">
+        <div class="sequence-section-title">
+          <span>1 · Design Evolution Sequence (Old → New Outer Skins, All Live)</span>
+          <button id="btn-seq-swipe-all" class="btn" style="padding:4px 10px;font-size:11.5px;">▲ Swipe All Together</button>
+        </div>
+        <div id="sequence-skins-grid" class="sequence-grid"></div>
+
+        <div class="sequence-section-title">
+          <span>2 · Universal Expressions Sequence (Current Skin Applied to Every Mood)</span>
+          <span style="font-size:11px;color:var(--sky);">Switch skin on the right → all 13 update automatically</span>
+        </div>
+        <div id="sequence-expr-grid" class="sequence-grid"></div>
+      </div>
+    </section>
+
+    <!-- RIGHT INSPECTOR -->
+    <aside class="inspector">
+      <div class="panel">
+        <div class="section-label">
+          <span>Outer Skin (By Category)</span>
+          <span id="skin-count-label" style="color:var(--emerald);">13 Skins</span>
+        </div>
+        <div id="skin-cat-tabs" class="cat-tabs"></div>
+        <div id="skin-grid"></div>
+      </div>
+
+      <div id="avatar-customizer-panel" class="panel hidden">
+        <div class="section-label">
+          <span>Face Category · Variations</span>
+          <div class="segmented" style="padding:2px;">
+            <button id="btn-face-boy" type="button" style="padding:3px 8px;font-size:11px;">Boy</button>
+            <button id="btn-face-girl" type="button" style="padding:3px 8px;font-size:11px;">Girl</button>
+          </div>
+        </div>
+
+        <div class="mini-label">Face Color (Skin Tone)</div>
+        <div id="avatar-tones" class="swatch-row"></div>
+
+        <div class="mini-label">Face Structure (6 Shapes)</div>
+        <div id="avatar-shapes" class="chip-row"></div>
+
+        <div class="mini-label">Face Features &amp; Glasses</div>
+        <div id="avatar-features" class="chip-row"></div>
+
+        <div class="mini-label">Hair Style (8 Styles)</div>
+        <div id="avatar-hairs" class="chip-row"></div>
+
+        <div class="mini-label">Hair Color</div>
+        <div id="avatar-hair-colors" class="swatch-row"></div>
+      </div>
+
+      <div class="panel">
+        <div class="section-label">
+          <span>Live Expression (Universal Rig)</span>
+          <span id="expr-hint-label" style="font-weight:500;text-transform:none;letter-spacing:0;">0–5 reels</span>
+        </div>
+        <div id="expr-grid" class="expr-grid"></div>
+      </div>
+
+      <div class="panel">
+        <div class="section-label">
+          <span>Skin Color Overrides</span>
+          <button id="btn-reset-colors" class="btn" style="padding:3px 8px;font-size:11px;">Reset</button>
+        </div>
+        <div class="color-overrides">
+          <label class="color-chip">
+            <input type="color" id="ov-primary" value="#facc15" />
+            <span>Shell</span>
+          </label>
+          <label class="color-chip">
+            <input type="color" id="ov-rim" value="#ca8a04" />
+            <span>Rim</span>
+          </label>
+          <label class="color-chip">
+            <input type="color" id="ov-sclera" value="#ffffff" />
+            <span>Eyes</span>
+          </label>
+          <label class="color-chip">
+            <input type="color" id="ov-ink" value="#111318" />
+            <span>Ink</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="section-label">
+          <span>Rig Physics &amp; Behavior</span>
+        </div>
+
+        <div class="toggle-grid" style="margin-bottom:12px;">
+          <label class="toggle-chip">
+            <input type="checkbox" id="chk-optimized" />
+            <span>Cheap / No-Bloom</span>
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="chk-cursor" checked />
+            <span>Cursor Gaze</span>
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="chk-idle" checked />
+            <span>Idle Life</span>
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="chk-guides" />
+            <span>Rig Guides</span>
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="chk-auto-cycle" />
+            <span>Auto-Cycle</span>
+          </label>
+        </div>
+
+        <div class="control-row">
+          <span>Gaze Stiffness</span>
+          <input type="range" id="rng-stiffness" min="100" max="550" value="290" />
+        </div>
+        <div class="control-row">
+          <span>Scroll Flick (ms)</span>
+          <input type="range" id="rng-scroll-ms" min="220" max="900" step="20" value="460" />
+        </div>
+        <div class="control-row">
+          <span>Squash &amp; Stretch</span>
+          <input type="range" id="rng-squash" min="0" max="2" step="0.1" value="1" />
+        </div>
+        <div class="control-row">
+          <span>Shell Glow</span>
+          <input type="range" id="rng-glow" min="0" max="1.5" step="0.05" value="0.75" />
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;">
+          <button id="btn-export-config" class="btn" style="flex:1;justify-content:center;">
+            Copy Kotlin/JSON Preset
+          </button>
+        </div>
+        <div id="export-toast" class="code-toast" style="margin-top:6px;"></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- FUTURE PLAYGROUND LABS PLACEHOLDER -->
+  <section id="module-future-lab" class="panel future-panel hidden">
+    <div class="panel-header">
+      <div class="panel-title">Future ReelCounter Playground Labs</div>
+      <span class="tag-pill">Modular Sandbox</span>
+    </div>
+    <p style="color:var(--text-dim);margin-top:0;">
+      This playground directory (<code>playground/</code>) is structured so we can prototype and tune every visual component here before porting to Kotlin/Compose.
+    </p>
+    <div class="future-grid">
+      <div class="future-card">
+        <h4>02 · Dynamic Island Pill Transitions</h4>
+        <p>Test pill expand/collapse physics, alert banners, and mini-counter number roll animations.</p>
+      </div>
+      <div class="future-card">
+        <h4>03 · Growth Curve Scrubbing</h4>
+        <p>Experiment with touch-scrubbable spline curves, gradient fills, and haptic threshold markers.</p>
+      </div>
+      <div class="future-card">
+        <h4>04 · Doomscroll Nudge Cards</h4>
+        <p>Prototype full-screen breathers, limit-reached overlays, and micro-interaction rewards.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sequential non-module scripts so file:// works with zero CORS/build setup -->
+  <script defer src="modules/watcher-emoji/legacy-v1.js"></script>
+  <script defer src="modules/watcher-emoji/expressions.js"></script>
+  <script defer src="modules/watcher-emoji/skins.js"></script>
+  <script defer src="modules/watcher-emoji/rig-engine.js"></script>
+  <script defer src="playground.js"></script>
+</body>
+</html>
