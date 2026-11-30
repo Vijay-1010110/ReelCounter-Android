@@ -288,6 +288,7 @@ fun TodayScreen(
                 bingeThreshold = goals.sessionBingeReelThreshold,
                 isEnabled = goals.dynamicIslandEnabled,
                 overlayReady = state.permissionStatus.overlayGranted,
+                osBatterySaverActive = state.osBatterySaverActive,
                 onCustomizeClick = onOpenWatcher
             )
         }

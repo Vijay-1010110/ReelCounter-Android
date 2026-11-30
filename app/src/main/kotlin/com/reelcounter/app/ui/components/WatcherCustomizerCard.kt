@@ -42,6 +42,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.reelcounter.app.domain.detection.DeviceCapabilityInfo
 import com.reelcounter.app.domain.model.AvatarBoyHair
 import com.reelcounter.app.domain.model.AvatarFaceFeature
 import com.reelcounter.app.domain.model.AvatarFaceShape
@@ -57,6 +58,8 @@ import com.reelcounter.app.ui.theme.EmeraldAccent
 @Composable
 fun WatcherCustomizerCard(
     appearance: WatcherAppearancePrefs,
+    deviceCapability: DeviceCapabilityInfo? = null,
+    osBatterySaverActive: Boolean = false,
     onUpdateAppearance: (WatcherAppearancePrefs) -> Unit
 ) {
     var selectedCategory by remember(appearance.skinId) {
@@ -130,7 +133,7 @@ fun WatcherCustomizerCard(
                     expression = previewExpression,
                     avatarConfig = appearance.avatarConfig,
                     reelScrollTrigger = scrollTrigger,
-                    optimized = appearance.optimizedMode,
+                    optimized = appearance.effectiveOptimized(osBatterySaverActive),
                     pointerGazeX = pointerGazeX,
                     pointerGazeY = pointerGazeY,
                     pointerActive = pointerActive,
@@ -182,18 +185,37 @@ fun WatcherCustomizerCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val effectiveOpt = appearance.effectiveOptimized(osBatterySaverActive)
+            val hardwareBadge = buildString {
+                append(deviceCapability?.displayLabel ?: "Device")
+                val ramGb = deviceCapability?.approxRamGb ?: 0
+                if (ramGb > 0) append(" ($ramGb GB)")
+            }
             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(text = "Low-Battery Render Mode", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    text = "Zero-allocation flat pass inside live previews",
+                    text = when {
+                        osBatterySaverActive ->
+                            "Phone Battery Saver is ON — Bloom paused to save power"
+                        !effectiveOpt ->
+                            "$hardwareBadge · Bloom halo & rich effects ON"
+                        else ->
+                            "$hardwareBadge · Flat battery-saver pass"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Switch(
-                checked = appearance.optimizedMode,
+                checked = effectiveOpt,
+                enabled = !osBatterySaverActive,
                 onCheckedChange = { opt ->
-                    onUpdateAppearance(appearance.copy(optimizedMode = opt))
+                    onUpdateAppearance(
+                        appearance.copy(
+                            optimizedMode = opt,
+                            userOverrodeRenderMode = true
+                        )
+                    )
                 }
             )
         }

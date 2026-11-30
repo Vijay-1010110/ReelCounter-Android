@@ -191,7 +191,7 @@ class DynamicIslandOverlayController(
             layoutParams = LinearLayout.LayoutParams(size, size).apply {
                 marginEnd = dp(9)
             }
-            setAppearance(appearance, state.activePackageName)
+            setAppearance(appearance, state.activePackageName, currentOsBatterySaver())
         }
 
         val label = TextView(context).apply {
@@ -372,7 +372,7 @@ class DynamicIslandOverlayController(
 
         val appearance = currentAppearancePrefs()
         emojiView?.apply {
-            setAppearance(appearance, state.activePackageName)
+            setAppearance(appearance, state.activePackageName, currentOsBatterySaver())
             setStatusLevel(statusLevel)
             setExpression(expression)
         }
@@ -424,6 +424,11 @@ class DynamicIslandOverlayController(
     private fun currentAppearancePrefs(): WatcherAppearancePrefs {
         val app = context.applicationContext as? ReelCounterApplication
         return app?.container?.watcherPreferences?.appearanceFlow?.value ?: WatcherAppearancePrefs()
+    }
+
+    private fun currentOsBatterySaver(): Boolean {
+        val app = context.applicationContext as? ReelCounterApplication
+        return app?.container?.osBatterySaverFlow?.value == true
     }
 
     private fun currentBingeThreshold(): Int {

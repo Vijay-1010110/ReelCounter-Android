@@ -231,6 +231,7 @@ data class WatcherAppearancePrefs(
     val skinId: WatcherSkinId = WatcherSkinId.BIG_EYES,
     val avatarConfig: WatcherAvatarConfig = WatcherAvatarConfig(),
     val optimizedMode: Boolean = true,
+    val userOverrodeRenderMode: Boolean = false,
     val autoMatchActiveApp: Boolean = false,
     val appSpecificSkins: Map<String, WatcherSkinId> = emptyMap(),
     val islandTimeMode: IslandMetricDisplayMode = IslandMetricDisplayMode.CURRENT_SESSION,
@@ -239,6 +240,9 @@ data class WatcherAppearancePrefs(
 ) {
     val optimizedRender: Boolean
         get() = optimizedMode
+
+    fun effectiveOptimized(osBatterySaverActive: Boolean): Boolean =
+        osBatterySaverActive || optimizedMode
 
     /**
      * Skin resolution precedence:

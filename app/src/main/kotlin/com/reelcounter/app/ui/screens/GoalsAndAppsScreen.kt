@@ -56,6 +56,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.reelcounter.app.domain.compliance.LegalDocumentType
+import com.reelcounter.app.domain.compliance.PlayStoreDocuments
+import com.reelcounter.app.domain.compliance.ProminentDisclosureKind
 import com.reelcounter.app.domain.model.AppThemeMode
 import com.reelcounter.app.domain.model.TrackedApp
 import com.reelcounter.app.domain.model.UserGoals
@@ -66,8 +69,12 @@ import com.reelcounter.app.domain.model.WatcherSkinId
 import com.reelcounter.app.platform.tracking.PermissionHelper
 import com.reelcounter.app.ui.ReelCounterUiState
 import com.reelcounter.app.ui.components.CleanCard
+import com.reelcounter.app.ui.components.LegalDocumentDialog
+import com.reelcounter.app.ui.components.ProminentDisclosureDialog
 import com.reelcounter.app.ui.components.SegmentedFilterRow
 import com.reelcounter.app.ui.components.WatcherEmoji
+import com.reelcounter.app.ui.components.launchSettingsForDisclosure
+import com.reelcounter.app.ui.components.openExternalPolicyUrl
 import com.reelcounter.app.ui.theme.EmeraldAccent
 import com.reelcounter.app.widget.ReelCounterWidgetProvider
 import kotlin.math.roundToInt
@@ -76,7 +83,8 @@ enum class SettingsSection(val label: String) {
     ALL("All"),
     APPS("Apps"),
     GOALS("Goals & Alerts"),
-    SETUP("Permissions")
+    SETUP("Permissions"),
+    LEGAL("Privacy & Docs")
 }
 
 @Composable
@@ -92,6 +100,7 @@ fun GoalsAndAppsScreen(
     onRefreshPermissions: () -> Unit,
     onSendTestAlert: () -> Unit,
     onSendTestLimitAlert: () -> Unit,
+    onClearData: () -> Unit = {},
     onOpenWatcher: () -> Unit
 ) {
     val context = LocalContext.current
@@ -103,6 +112,9 @@ fun GoalsAndAppsScreen(
     var showAppPicker by remember { mutableStateOf(false) }
     var appPickerSearch by remember { mutableStateOf("") }
     var editingEmojiForApp by remember { mutableStateOf<TrackedApp?>(null) }
+    var activeLegalDoc by remember { mutableStateOf<LegalDocumentType?>(null) }
+    var pendingDisclosure by remember { mutableStateOf<ProminentDisclosureKind?>(null) }
+    var showDeleteDataConfirm by remember { mutableStateOf(false) }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -416,7 +428,13 @@ fun GoalsAndAppsScreen(
                         subtitle = "Tracks screen time & app opens accurately",
                         isReady = perms.usageStatsGranted,
                         actionText = if (perms.usageStatsGranted) "Enabled" else "Grant",
-                        onClick = { context.startActivity(PermissionHelper.usageAccessIntent()) }
+                        onClick = {
+                            if (perms.usageStatsGranted) {
+                                context.startActivity(PermissionHelper.usageAccessIntent())
+                            } else {
+                                pendingDisclosure = ProminentDisclosureKind.USAGE_STATS
+                            }
+                        }
                     )
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 8.dp),
@@ -427,7 +445,13 @@ fun GoalsAndAppsScreen(
                         subtitle = "Counts Reels, Shorts & Spotlight swipes (sleeps on screen off)",
                         isReady = perms.accessibilityEnabled,
                         actionText = if (perms.accessibilityEnabled) "Enabled" else "Enable",
-                        onClick = { context.startActivity(PermissionHelper.accessibilitySettingsIntent()) }
+                        onClick = {
+                            if (perms.accessibilityEnabled) {
+                                context.startActivity(PermissionHelper.accessibilitySettingsIntent())
+                            } else {
+                                pendingDisclosure = ProminentDisclosureKind.ACCESSIBILITY
+                            }
+                        }
                     )
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 8.dp),
@@ -438,7 +462,13 @@ fun GoalsAndAppsScreen(
                         subtitle = "Renders the floating Dynamic Island pill",
                         isReady = perms.overlayGranted,
                         actionText = if (perms.overlayGranted) "Enabled" else "Allow",
-                        onClick = { context.startActivity(PermissionHelper.overlayPermissionIntent(context)) }
+                        onClick = {
+                            if (perms.overlayGranted) {
+                                context.startActivity(PermissionHelper.overlayPermissionIntent(context))
+                            } else {
+                                pendingDisclosure = ProminentDisclosureKind.OVERLAY
+                            }
+                        }
                     )
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 8.dp),
@@ -472,6 +502,82 @@ fun GoalsAndAppsScreen(
                         }
                     ) {
                         Text("Pin Home Screen Widget")
+                    }
+                }
+            }
+        }
+
+        if (activeSection == SettingsSection.ALL || activeSection == SettingsSection.LEGAL) {
+            item {
+                CleanCard {
+                    Text(
+                        text = "Privacy, Policies & Play Compliance",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = "Offline-only APK (no INTERNET permission) · Version ${PlayStoreDocuments.VERSION_LABEL}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    LegalDocActionRow(
+                        title = "Privacy Policy",
+                        subtitle = "Offline guarantees, local SQLite storage & zero tracking",
+                        onReadInApp = { activeLegalDoc = LegalDocumentType.PRIVACY_POLICY },
+                        onOpenLive = { openExternalPolicyUrl(context, PlayStoreDocuments.PRIVACY_POLICY_URL) }
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                    )
+                    LegalDocActionRow(
+                        title = "Accessibility & Permission Disclosure",
+                        subtitle = "Exact scope of AccessibilityService, UsageStats & Overlay",
+                        onReadInApp = { activeLegalDoc = LegalDocumentType.ACCESSIBILITY_DISCLOSURE },
+                        onOpenLive = { openExternalPolicyUrl(context, PlayStoreDocuments.ACCESSIBILITY_DISCLOSURE_URL) }
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                    )
+                    LegalDocActionRow(
+                        title = "Google Play Data Safety Summary",
+                        subtitle = "0 bytes collected, 0 bytes shared, 0 third-party SDKs",
+                        onReadInApp = { activeLegalDoc = LegalDocumentType.DATA_SAFETY },
+                        onOpenLive = { openExternalPolicyUrl(context, PlayStoreDocuments.DATA_SAFETY_URL) }
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                    )
+                    LegalDocActionRow(
+                        title = "Terms of Use & Notices",
+                        subtitle = "Wellbeing disclaimer, trademarks & open-source repository",
+                        onReadInApp = { activeLegalDoc = LegalDocumentType.TERMS_OF_USE },
+                        onOpenLive = { openExternalPolicyUrl(context, PlayStoreDocuments.TERMS_OF_USE_URL) }
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { openExternalPolicyUrl(context, PlayStoreDocuments.SUPPORT_ISSUES_URL) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Support & Issues")
+                        }
+                        OutlinedButton(
+                            onClick = { showDeleteDataConfirm = true },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = "Delete Local Data",
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 }
             }
@@ -571,6 +677,90 @@ fun GoalsAndAppsScreen(
             },
             onDismiss = { editingEmojiForApp = null }
         )
+    }
+
+    pendingDisclosure?.let { kind ->
+        ProminentDisclosureDialog(
+            kind = kind,
+            onConfirmContinue = {
+                pendingDisclosure = null
+                launchSettingsForDisclosure(context, kind)
+            },
+            onReadFullPolicy = {
+                pendingDisclosure = null
+                activeLegalDoc = LegalDocumentType.ACCESSIBILITY_DISCLOSURE
+            },
+            onDismiss = { pendingDisclosure = null }
+        )
+    }
+
+    activeLegalDoc?.let { docType ->
+        LegalDocumentDialog(
+            documentType = docType,
+            onOpenUrl = { url -> openExternalPolicyUrl(context, url) },
+            onDismiss = { activeLegalDoc = null }
+        )
+    }
+
+    if (showDeleteDataConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDataConfirm = false },
+            title = { Text("Delete All Local Data?") },
+            text = {
+                Text(
+                    "This permanently erases all locally stored reel counts, screen-time history, and daily comparison stats on this device."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onClearData()
+                        showDeleteDataConfirm = false
+                        Toast.makeText(context, "All local statistics deleted.", Toast.LENGTH_SHORT).show()
+                    }
+                ) {
+                    Text("Delete All")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDataConfirm = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun LegalDocActionRow(
+    title: String,
+    subtitle: String,
+    onReadInApp: () -> Unit,
+    onOpenLive: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onReadInApp() },
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(text = title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = onReadInApp) {
+                Text("Read", style = MaterialTheme.typography.labelMedium)
+            }
+            TextButton(onClick = onOpenLive) {
+                Text("Live URL", style = MaterialTheme.typography.labelMedium, color = EmeraldAccent)
+            }
+        }
     }
 }
 

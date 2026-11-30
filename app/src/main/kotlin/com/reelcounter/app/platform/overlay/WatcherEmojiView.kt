@@ -52,6 +52,7 @@ class WatcherEmojiView(context: Context) : View(context) {
     private var headLift: Float = 0f
     private var scrollBrowLift: Float = 0f
     private var pointerActive: Boolean = false
+    private var batterySaverPaused: Boolean = false
     private var startPointerGazeX: Float = 0f
     private var startPointerGazeY: Float = 0f
 
@@ -66,7 +67,7 @@ class WatcherEmojiView(context: Context) : View(context) {
 
     private val blinkRunnable = object : Runnable {
         override fun run() {
-            if (!isAttachedToWindow) return
+            if (!isAttachedToWindow || batterySaverPaused) return
             if (currentPose.eyeMode == EyeMode.OPEN) {
                 playBlink()
             }
@@ -74,13 +75,30 @@ class WatcherEmojiView(context: Context) : View(context) {
         }
     }
 
-    fun setAppearance(prefs: WatcherAppearancePrefs, activePackageName: String? = null) {
+    fun setAppearance(
+        prefs: WatcherAppearancePrefs,
+        activePackageName: String? = null,
+        batterySaverActive: Boolean = false
+    ) {
         val resolvedSkin = prefs.resolveSkinForPackage(activePackageName)
-        val changed = skinId != resolvedSkin || avatarConfig != prefs.avatarConfig
+        val effectiveOpt = prefs.effectiveOptimized(batterySaverActive)
+        val changed = skinId != resolvedSkin ||
+            avatarConfig != prefs.avatarConfig ||
+            optimized != effectiveOpt ||
+            batterySaverPaused != batterySaverActive
         skinId = resolvedSkin
         avatarConfig = prefs.avatarConfig
-        // Overlay always forces Cheap / No-Bloom mode per battery design
-        optimized = true
+        optimized = effectiveOpt
+        val wasPaused = batterySaverPaused
+        batterySaverPaused = batterySaverActive
+        if (batterySaverActive) {
+            blinkHandler.removeCallbacks(blinkRunnable)
+            blinkAnimator?.cancel()
+            blinkOpenness = 1f
+        } else if (wasPaused && isAttachedToWindow) {
+            blinkHandler.removeCallbacks(blinkRunnable)
+            blinkHandler.postDelayed(blinkRunnable, INITIAL_BLINK_DELAY_MS)
+        }
         if (changed) invalidate()
     }
 

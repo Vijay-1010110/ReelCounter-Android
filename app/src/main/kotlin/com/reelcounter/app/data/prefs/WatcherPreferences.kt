@@ -1,6 +1,7 @@
 package com.reelcounter.app.data.prefs
 
 import android.content.Context
+import com.reelcounter.app.domain.detection.DeviceCapabilityInfo
 import com.reelcounter.app.domain.model.AppThemeMode
 import com.reelcounter.app.domain.model.AvatarBoyHair
 import com.reelcounter.app.domain.model.AvatarFaceFeature
@@ -12,20 +13,28 @@ import com.reelcounter.app.domain.model.IslandMetricDisplayMode
 import com.reelcounter.app.domain.model.WatcherAppearancePrefs
 import com.reelcounter.app.domain.model.WatcherAvatarConfig
 import com.reelcounter.app.domain.model.WatcherSkinId
+import com.reelcounter.app.platform.tracking.DeviceHardwareReader
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 class WatcherPreferences(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    val deviceCapability: DeviceCapabilityInfo = DeviceHardwareReader.inspect(context)
     private val _appearanceFlow = MutableStateFlow(load())
     val appearanceFlow: StateFlow<WatcherAppearancePrefs> = _appearanceFlow.asStateFlow()
 
     private fun load(): WatcherAppearancePrefs {
-        val optimized = if (prefs.contains(KEY_OPTIMIZED_MODE)) {
-            prefs.getBoolean(KEY_OPTIMIZED_MODE, true)
+        val userOverrodeRender = prefs.getBoolean(KEY_USER_OVERRIDE_RENDER, false)
+        val optimized = if (userOverrodeRender) {
+            if (prefs.contains(KEY_OPTIMIZED_MODE)) {
+                prefs.getBoolean(KEY_OPTIMIZED_MODE, deviceCapability.defaultOptimizedRenderMode)
+            } else {
+                prefs.getBoolean(KEY_OPTIMIZED_RENDER, deviceCapability.defaultOptimizedRenderMode)
+            }
         } else {
-            prefs.getBoolean(KEY_OPTIMIZED_RENDER, true)
+            // Auto-configure based on hardware tier (Mid-to-Flagship -> Bloom ON / battery-saver render OFF)
+            deviceCapability.defaultOptimizedRenderMode
         }
         return WatcherAppearancePrefs(
             skinId = WatcherSkinId.fromId(prefs.getString(KEY_SKIN_ID, WatcherSkinId.BIG_EYES.id)),
@@ -38,6 +47,7 @@ class WatcherPreferences(context: Context) {
                 girlHair = AvatarGirlHair.fromId(prefs.getString(KEY_GIRL_HAIR, AvatarGirlHair.BOB.id))
             ),
             optimizedMode = optimized,
+            userOverrodeRenderMode = userOverrodeRender,
             autoMatchActiveApp = prefs.getBoolean(KEY_AUTO_MATCH_APP, false),
             appSpecificSkins = decodeAppSkins(prefs.getString(KEY_APP_SPECIFIC_SKINS, null)),
             islandTimeMode = IslandMetricDisplayMode.fromId(
@@ -63,6 +73,7 @@ class WatcherPreferences(context: Context) {
             .putString(KEY_GIRL_HAIR, appearance.avatarConfig.girlHair.id)
             .putBoolean(KEY_OPTIMIZED_MODE, appearance.optimizedMode)
             .putBoolean(KEY_OPTIMIZED_RENDER, appearance.optimizedMode)
+            .putBoolean(KEY_USER_OVERRIDE_RENDER, appearance.userOverrodeRenderMode)
             .putBoolean(KEY_AUTO_MATCH_APP, appearance.autoMatchActiveApp)
             .putString(KEY_APP_SPECIFIC_SKINS, encodeAppSkins(appearance.appSpecificSkins))
             .putString(KEY_ISLAND_TIME_MODE, appearance.islandTimeMode.id)
@@ -100,6 +111,7 @@ class WatcherPreferences(context: Context) {
         private const val KEY_GIRL_HAIR = "avatar_girl_hair"
         private const val KEY_OPTIMIZED_RENDER = "optimized_render"
         private const val KEY_OPTIMIZED_MODE = "optimized_mode"
+        private const val KEY_USER_OVERRIDE_RENDER = "user_override_render_mode"
         private const val KEY_AUTO_MATCH_APP = "auto_match_active_app"
         private const val KEY_APP_SPECIFIC_SKINS = "app_specific_skins"
         private const val KEY_ISLAND_TIME_MODE = "island_time_mode"

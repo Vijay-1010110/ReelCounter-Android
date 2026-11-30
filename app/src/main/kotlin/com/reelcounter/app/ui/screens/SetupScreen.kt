@@ -23,14 +23,26 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.reelcounter.app.domain.compliance.LegalDocumentType
+import com.reelcounter.app.domain.compliance.PlayStoreDocuments
+import com.reelcounter.app.domain.compliance.ProminentDisclosureKind
 import com.reelcounter.app.platform.tracking.PermissionHelper
 import com.reelcounter.app.ui.ReelCounterUiState
 import com.reelcounter.app.ui.components.CleanCard
+import com.reelcounter.app.ui.components.LegalDocumentDialog
+import com.reelcounter.app.ui.components.ProminentDisclosureDialog
+import com.reelcounter.app.ui.components.launchSettingsForDisclosure
+import com.reelcounter.app.ui.components.openExternalPolicyUrl
 import com.reelcounter.app.ui.theme.EmeraldAccent
 import com.reelcounter.app.widget.ReelCounterWidgetProvider
 
@@ -41,6 +53,8 @@ fun SetupScreen(
 ) {
     val context = LocalContext.current
     val perms = state.permissionStatus
+    var pendingDisclosure by remember { mutableStateOf<ProminentDisclosureKind?>(null) }
+    var activeLegalDoc by remember { mutableStateOf<LegalDocumentType?>(null) }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -74,7 +88,13 @@ fun SetupScreen(
                 description = "Detects every social media app launch and reconciles daily screen time accurately without polling.",
                 isReady = perms.usageStatsGranted,
                 buttonText = if (perms.usageStatsGranted) "Enabled" else "Grant Usage Access",
-                onAction = { context.startActivity(PermissionHelper.usageAccessIntent()) }
+                onAction = {
+                    if (perms.usageStatsGranted) {
+                        context.startActivity(PermissionHelper.usageAccessIntent())
+                    } else {
+                        pendingDisclosure = ProminentDisclosureKind.USAGE_STATS
+                    }
+                }
             )
         }
 
@@ -85,7 +105,13 @@ fun SetupScreen(
                 description = "Counts Reels, YouTube Shorts, and TikTok swipes in real time and powers the Dynamic Island trigger. Sleeps completely when screen turns off.",
                 isReady = perms.accessibilityEnabled,
                 buttonText = if (perms.accessibilityEnabled) "Enabled" else "Enable Accessibility",
-                onAction = { context.startActivity(PermissionHelper.accessibilitySettingsIntent()) }
+                onAction = {
+                    if (perms.accessibilityEnabled) {
+                        context.startActivity(PermissionHelper.accessibilitySettingsIntent())
+                    } else {
+                        pendingDisclosure = ProminentDisclosureKind.ACCESSIBILITY
+                    }
+                }
             )
         }
 
@@ -96,7 +122,13 @@ fun SetupScreen(
                 description = "Shows the minimal floating pill near the camera cutout with live MM:SS timer and reel count while a social app is open.",
                 isReady = perms.overlayGranted,
                 buttonText = if (perms.overlayGranted) "Enabled" else "Allow Overlay",
-                onAction = { context.startActivity(PermissionHelper.overlayPermissionIntent(context)) }
+                onAction = {
+                    if (perms.overlayGranted) {
+                        context.startActivity(PermissionHelper.overlayPermissionIntent(context))
+                    } else {
+                        pendingDisclosure = ProminentDisclosureKind.OVERLAY
+                    }
+                }
             )
         }
 
@@ -152,6 +184,62 @@ fun SetupScreen(
                 }
             }
         }
+
+        item {
+            CleanCard {
+                Text(
+                    text = "PRIVACY & PERMISSION DISCLOSURES",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "100% On-Device Privacy",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "ReelCounter declares no INTERNET permission. All Accessibility and Usage stats are processed strictly on-device.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { activeLegalDoc = LegalDocumentType.PRIVACY_POLICY }) {
+                        Text("Privacy Policy")
+                    }
+                    TextButton(onClick = { activeLegalDoc = LegalDocumentType.ACCESSIBILITY_DISCLOSURE }) {
+                        Text("API Disclosure")
+                    }
+                    TextButton(onClick = { openExternalPolicyUrl(context, PlayStoreDocuments.PRIVACY_POLICY_URL) }) {
+                        Text("Live Link")
+                    }
+                }
+            }
+        }
+    }
+
+    pendingDisclosure?.let { kind ->
+        ProminentDisclosureDialog(
+            kind = kind,
+            onConfirmContinue = {
+                pendingDisclosure = null
+                launchSettingsForDisclosure(context, kind)
+            },
+            onReadFullPolicy = {
+                pendingDisclosure = null
+                activeLegalDoc = LegalDocumentType.ACCESSIBILITY_DISCLOSURE
+            },
+            onDismiss = { pendingDisclosure = null }
+        )
+    }
+
+    activeLegalDoc?.let { docType ->
+        LegalDocumentDialog(
+            documentType = docType,
+            onOpenUrl = { url -> openExternalPolicyUrl(context, url) },
+            onDismiss = { activeLegalDoc = null }
+        )
     }
 }
 

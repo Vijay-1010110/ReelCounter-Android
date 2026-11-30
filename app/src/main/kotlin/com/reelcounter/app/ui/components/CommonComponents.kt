@@ -117,6 +117,7 @@ fun DynamicIslandPreviewCard(
     bingeThreshold: Int,
     isEnabled: Boolean,
     overlayReady: Boolean,
+    osBatterySaverActive: Boolean = false,
     onCustomizeClick: (() -> Unit)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -296,7 +297,7 @@ fun DynamicIslandPreviewCard(
                             avatarConfig = watcherAppearance.avatarConfig,
                             reelScrollTrigger = emojiTrigger,
                             statusLevel = statusLevel,
-                            optimized = watcherAppearance.optimizedRender,
+                            optimized = watcherAppearance.effectiveOptimized(osBatterySaverActive),
                             pointerGazeX = pointerGazeX,
                             pointerGazeY = pointerGazeY,
                             pointerActive = pointerActive,

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy — ReelCounter</title>
+  <link rel="stylesheet" href="policy-style.css" />
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <a class="brand" href="index.html">Reel<span>Counter</span></a>
+      <nav>
+        <a href="index.html">Overview</a>
+        <a class="active" href="privacy-policy.html">Privacy Policy</a>
+        <a href="accessibility-disclosure.html">API Disclosure</a>
+        <a href="data-safety.html">Data Safety</a>
+        <a href="terms.html">Terms</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container">
+    <article class="card">
+      <span class="badge">Effective Date: November 30, 2026</span>
+      <h1>Privacy Policy for ReelCounter</h1>
+      <p>
+        This Privacy Policy applies to the Android application <strong>ReelCounter</strong>
+        (package identifier <code>com.reelcounter.app</code>), published for personal digital wellbeing.
+      </p>
+
+      <h2>1. Offline-Only Architecture (Zero Network Access)</h2>
+      <p>
+        ReelCounter intentionally omits <code>android.permission.INTERNET</code> and
+        <code>android.permission.ACCESS_NETWORK_STATE</code> from its Android manifest. Because the application has no
+        internet permission at the operating-system level, it is technically incapable of sending, uploading, syncing,
+        or transmitting any information to remote servers, analytics services, advertising networks, or third parties.
+      </p>
+
+      <h2>2. Information Stored Locally on Your Device</h2>
+      <ul>
+        <li><strong>Usage &amp; Reel Statistics:</strong> Daily counts of short-form video swipes, foreground session durations, and app launch counts for user-enabled social apps, stored in local private SQLite storage.</li>
+        <li><strong>App Preferences:</strong> Daily reel/time limits, notification thresholds (200%/300% reminders and daily digests), Watcher companion customization, theme choice, and tracked-app selections stored in Android SharedPreferences.</li>
+        <li><strong>Device Tier Inspection:</strong> Non-identifying hardware specifications (brand, model, CPU cores, total RAM, and OS Battery Saver state) are checked locally in memory solely to toggle Bloom rendering effects and power-saving cadences.</li>
+      </ul>
+
+      <h2>3. AccessibilityService &amp; Usage Access Boundaries</h2>
+      <p>
+        ReelCounter offers optional Android <code>AccessibilityService</code> and Usage Access integrations strictly to
+        count short-video swipes and summarize digital wellbeing. Event metadata is processed transiently in memory only
+        when a tracked social app is in the foreground and sleeps immediately when the screen turns off. ReelCounter
+        <strong>never</strong> reads, records, logs, stores, or transmits messages, emails, passwords, keystrokes,
+        usernames, photos, videos, audio, or screenshots, and never performs automated clicks or taps on your behalf.
+      </p>
+
+      <h2>4. Data Sharing &amp; Third-Party SDKs</h2>
+      <p>
+        ReelCounter collects, shares, sells, and discloses <strong>zero bytes</strong> of personal or device data. It
+        contains no advertising SDKs, no crash telemetry SDKs, and no third-party tracking libraries.
+      </p>
+
+      <h2>5. Data Retention &amp; Deletion</h2>
+      <p>
+        All records stay exclusively inside private app storage on your Android phone until you erase them. You can
+        delete all stored statistics at any time inside the app via
+        <strong>Settings &rarr; Privacy &amp; Docs &rarr; Delete Local Data</strong>, or via system
+        <strong>App Info &rarr; Clear Storage / Uninstall</strong>.
+      </p>
+
+      <h2>6. Children's Privacy</h2>
+      <p>
+        ReelCounter does not collect personal data from users of any age, has no accounts, and has no online
+        communication features.
+      </p>
+
+      <h2>7. Contact &amp; Source Verification</h2>
+      <p>
+        Questions, privacy requests, or source audits can be submitted at:
+        <a href="https://github.com/Vijay-1010110/ReelCounter-Android/issues">https://github.com/Vijay-1010110/ReelCounter-Android/issues</a>
+      </p>
+    </article>
+  </main>
+</body>
+</html>

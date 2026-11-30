@@ -9,6 +9,8 @@ import com.reelcounter.app.domain.analytics.DayOverDayComparison
 import com.reelcounter.app.domain.analytics.GrowthCurveAnalyzer
 import com.reelcounter.app.domain.analytics.GrowthMetric
 import com.reelcounter.app.domain.analytics.GrowthSeries
+import com.reelcounter.app.domain.detection.DeviceCapabilityInfo
+import com.reelcounter.app.domain.detection.DeviceTier
 import com.reelcounter.app.domain.model.DailyTotalSummary
 import com.reelcounter.app.domain.model.DynamicIslandState
 import com.reelcounter.app.domain.model.PermissionStatus
@@ -51,7 +53,9 @@ data class ReelCounterUiState(
     val selectedMetric: GrowthMetric = GrowthMetric.REELS,
     val selectedDays: Int = 7,
     val selectedPointIndex: Int? = null,
-    val installedCandidateApps: List<TrackedApp> = emptyList()
+    val installedCandidateApps: List<TrackedApp> = emptyList(),
+    val deviceCapability: DeviceCapabilityInfo = DeviceCapabilityInfo("Android Device", 0, DeviceTier.ENTRY),
+    val osBatterySaverActive: Boolean = false
 )
 
 class ReelCounterViewModel(application: Application) : AndroidViewModel(application) {
@@ -95,7 +99,11 @@ class ReelCounterViewModel(application: Application) : AndroidViewModel(applicat
         UiControls(metric, days, pointIdx, perms, installed)
     }
 
-    val uiState: StateFlow<ReelCounterUiState> = combine(coreDataFlow, controlsFlow) { core, controls ->
+    val uiState: StateFlow<ReelCounterUiState> = combine(
+        coreDataFlow,
+        controlsFlow,
+        container.osBatterySaverFlow
+    ) { core, controls, osBatterySaver ->
         val today = todayEpochDay
         val todaySummary = core.summaries[today] ?: DailyTotalSummary.empty(today)
         val yesterdaySummary = core.summaries[today - 1L] ?: DailyTotalSummary.empty(today - 1L)
@@ -122,12 +130,17 @@ class ReelCounterViewModel(application: Application) : AndroidViewModel(applicat
             selectedMetric = controls.metric,
             selectedDays = controls.days,
             selectedPointIndex = controls.pointIdx,
-            installedCandidateApps = controls.installed
+            installedCandidateApps = controls.installed,
+            deviceCapability = watcherPrefs.deviceCapability,
+            osBatterySaverActive = osBatterySaver
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = ReelCounterUiState()
+        initialValue = ReelCounterUiState(
+            deviceCapability = watcherPrefs.deviceCapability,
+            osBatterySaverActive = container.osBatterySaverFlow.value
+        )
     )
 
     init {
@@ -137,6 +150,7 @@ class ReelCounterViewModel(application: Application) : AndroidViewModel(applicat
     fun refreshEnvironmentAndSync() {
         val ctx = getApplication<Application>()
         permissionStatusFlow.value = PermissionHelper.checkStatus(ctx)
+        container.refreshOsBatterySaver()
         viewModelScope.launch(Dispatchers.IO) {
             UsageStatsSyncHelper.syncTodayAndYesterday(ctx, repository)
             ReelCounterWidgetProvider.requestUpdate(ctx)

@@ -175,6 +175,7 @@ fun ReelCounterApp(
                             onRefreshPermissions = viewModel::refreshEnvironmentAndSync,
                             onSendTestAlert = viewModel::sendComparisonNotificationPreview,
                             onSendTestLimitAlert = viewModel::sendLimitReminderPreview,
+                            onClearData = viewModel::clearAllData,
                             onOpenWatcher = { activeTab = AppTab.WATCHER }
                         )
                     }

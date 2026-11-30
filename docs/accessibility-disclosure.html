@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Accessibility & Permission Disclosure — ReelCounter</title>
+  <link rel="stylesheet" href="policy-style.css" />
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <a class="brand" href="index.html">Reel<span>Counter</span></a>
+      <nav>
+        <a href="index.html">Overview</a>
+        <a href="privacy-policy.html">Privacy Policy</a>
+        <a class="active" href="accessibility-disclosure.html">API Disclosure</a>
+        <a href="data-safety.html">Data Safety</a>
+        <a href="terms.html">Terms</a>
+      </nav>
+    </div>
+  </header>
+  <main class="container">
+    <article class="card">
+      <span class="badge">Google Play Prominent Disclosure Statement</span>
+      <h1>AccessibilityService &amp; Sensitive Permissions Disclosure</h1>
+      <p>
+        Before users enable sensitive permissions inside ReelCounter, the app presents an explicit Prominent
+        Disclosure modal requiring affirmative consent.
+      </p>
+
+      <h2>1. AccessibilityService API (BIND_ACCESSIBILITY_SERVICE)</h2>
+      <ul>
+        <li><strong>Core Functionality:</strong> Real-time on-device counting of short-form video scrolls (Instagram Reels, YouTube Shorts, TikTok, Snapchat Spotlight) and detecting short-video feed state to display user-configured digital wellbeing timers and reminders.</li>
+        <li><strong>Events Observed:</strong> Window state transitions, view scroll events, and layout structural hints inside tracked apps enabled by the user.</li>
+        <li><strong>Explicit Restrictions:</strong> <code>isAccessibilityTool</code> is <code>false</code>. ReelCounter never reads messages, notifications, passwords, financial information, images, or audio; never stores window content; and never executes automated UI gestures or remote actions.</li>
+        <li><strong>Power Safeguard:</strong> Event processing pauses immediately when the device screen locks/turns off or switches away from tracked apps.</li>
+      </ul>
+
+      <h2>2. Usage Access (PACKAGE_USAGE_STATS)</h2>
+      <p>
+        Used exclusively to query daily foreground duration and app launch counts from Android <code>UsageStatsManager</code>
+        so Today vs. Yesterday growth insights match OS screen-time accounting.
+      </p>
+
+      <h2>3. Display Over Other Apps (SYSTEM_ALERT_WINDOW)</h2>
+      <p>
+        Optional permission enabled by user choice to render the lightweight Dynamic Island counter pill near the top
+        status bar while watching tracked feeds. Automatically hides outside tracked apps and when the screen is off.
+      </p>
+
+      <h2>4. Notifications (POST_NOTIFICATIONS)</h2>
+      <p>
+        Sends user-configured digital wellbeing reminders (daily target alerts, 200%/300% binge nudges, and daily growth
+        summaries). Respects Android OS Battery Saver mode.
+      </p>
+    </article>
+  </main>
+</body>
+</html>

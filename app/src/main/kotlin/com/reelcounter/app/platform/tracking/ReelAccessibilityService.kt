@@ -185,7 +185,12 @@ class ReelAccessibilityService : AccessibilityService() {
                     }
                     return
                 }
-                if (nowMs - lastSurfaceInspectMs < SURFACE_RECHECK_COOLDOWN_MS) return
+                val surfaceCooldown = if (isOsBatterySaverOn()) {
+                    SURFACE_RECHECK_BATTERY_SAVER_MS
+                } else {
+                    SURFACE_RECHECK_COOLDOWN_MS
+                }
+                if (nowMs - lastSurfaceInspectMs < surfaceCooldown) return
                 lastSurfaceInspectMs = nowMs
 
                 val prevInReels = stateMachine.snapshot().isInReelSurface
@@ -433,13 +438,19 @@ class ReelAccessibilityService : AccessibilityService() {
     private fun ensureTickerRunning() {
         if (tickJob?.isActive == true) return
         tickJob = serviceScope.launch {
-            var secondsTicked = 0
+            var lastFlushTickMs = System.currentTimeMillis()
             while (isActive && isScreenInteractive) {
-                delay(1000L)
+                val batterySaver = isOsBatterySaverOn()
+                delay(if (batterySaver) TICK_INTERVAL_BATTERY_SAVER_MS else TICK_INTERVAL_NORMAL_MS)
                 val now = System.currentTimeMillis()
                 if (stateMachine.snapshot().activePackage == null) break
-                secondsTicked += 1
-                if (secondsTicked % FLUSH_INTERVAL_SECONDS == 0) {
+                val flushIntervalMs = if (batterySaver) {
+                    FLUSH_INTERVAL_BATTERY_SAVER_MS
+                } else {
+                    FLUSH_INTERVAL_NORMAL_MS
+                }
+                if (now - lastFlushTickMs >= flushIntervalMs) {
+                    lastFlushTickMs = now
                     stateMachine.flushIntermediate(now)?.let { delta ->
                         flushDeltaAsync(delta, triggerWidget = false)
                     }
@@ -447,6 +458,10 @@ class ReelAccessibilityService : AccessibilityService() {
                 publishLiveState(now)
             }
         }
+    }
+
+    private fun isOsBatterySaverOn(): Boolean {
+        return (application as ReelCounterApplication).container.osBatterySaverFlow.value
     }
 
     private fun stopActiveTracking() {
@@ -502,7 +517,7 @@ class ReelAccessibilityService : AccessibilityService() {
         val overlayAllowed = currentGoals.dynamicIslandEnabled &&
             android.provider.Settings.canDrawOverlays(this)
         val showLiveNotif = currentGoals.notificationsEnabled && (
-            currentGoals.liveStatusNotificationEnabled ||
+            (currentGoals.liveStatusNotificationEnabled && !isOsBatterySaverOn()) ||
                 (currentGoals.dynamicIslandEnabled && !overlayAllowed)
             )
         if (currentGoals.dynamicIslandEnabled && overlayAllowed) {
@@ -571,8 +586,12 @@ class ReelAccessibilityService : AccessibilityService() {
     }
 
     companion object {
-        private const val FLUSH_INTERVAL_SECONDS = 15
+        private const val TICK_INTERVAL_NORMAL_MS = 1_000L
+        private const val TICK_INTERVAL_BATTERY_SAVER_MS = 2_000L
+        private const val FLUSH_INTERVAL_NORMAL_MS = 15_000L
+        private const val FLUSH_INTERVAL_BATTERY_SAVER_MS = 30_000L
         private const val WIDGET_UPDATE_COOLDOWN_MS = 60_000L
         private const val SURFACE_RECHECK_COOLDOWN_MS = 750L
+        private const val SURFACE_RECHECK_BATTERY_SAVER_MS = 2_000L
     }
 }

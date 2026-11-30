@@ -70,7 +70,8 @@ fun WatcherScreen(
                 dailyReelLimit = goals.dailyReelLimit,
                 bingeThreshold = goals.sessionBingeReelThreshold,
                 isEnabled = goals.dynamicIslandEnabled,
-                overlayReady = state.permissionStatus.overlayGranted
+                overlayReady = state.permissionStatus.overlayGranted,
+                osBatterySaverActive = state.osBatterySaverActive
             )
         }
 
@@ -78,6 +79,8 @@ fun WatcherScreen(
         item {
             WatcherCustomizerCard(
                 appearance = appearance,
+                deviceCapability = state.deviceCapability,
+                osBatterySaverActive = state.osBatterySaverActive,
                 onUpdateAppearance = onUpdateWatcherAppearance
             )
         }

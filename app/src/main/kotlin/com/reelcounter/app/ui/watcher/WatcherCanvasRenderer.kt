@@ -97,6 +97,14 @@ class WatcherCanvasRenderer {
         canvas.save()
         canvas.translate(cx, cy)
 
+        // 0. Zero-allocation radial Bloom Halo when full quality (non-optimized) mode is active
+        if (!optimized) {
+            fillPaint.color = withAlpha(pal.shellGlow, 0.13f)
+            canvas.drawCircle(0f, 0f, r * 1.18f, fillPaint)
+            fillPaint.color = withAlpha(pal.shellGlow, 0.25f)
+            canvas.drawCircle(0f, 0f, r * 1.09f, fillPaint)
+        }
+
         // 1. Outer Skin Shell
         drawShell(canvas, r, spec, pal, tier, avatarConfig, gazeX, timeSec, optimized)
 
@@ -1536,7 +1544,7 @@ class WatcherCanvasRenderer {
             pathA.close()
         }
 
-        fillPaint.color = if (useSclera) pal.sclera else withAlpha(pal.sclera, 0.16f)
+        fillPaint.color = if (useSclera) pal.sclera else withAlpha(pal.sclera, 0.18f)
         canvas.drawPath(pathA, fillPaint)
 
         // Clip iris & pupil inside sculpted eye aperture
