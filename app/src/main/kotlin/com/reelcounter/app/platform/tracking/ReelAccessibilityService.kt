@@ -115,7 +115,8 @@ class ReelAccessibilityService : AccessibilityService() {
                 AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
             feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
             notificationTimeout = 200
-            flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+            flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
+                AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
 
         val filter = IntentFilter().apply {
@@ -312,8 +313,8 @@ class ReelAccessibilityService : AccessibilityService() {
                         source.getBoundsInScreen(tempBounds)
                         val dm = resources.displayMetrics
                         if (!tempBounds.isEmpty) {
-                            hasLargePlayerBounds = tempBounds.width() >= dm.widthPixels * 0.72f &&
-                                tempBounds.height() >= dm.heightPixels * 0.56f
+                            hasLargePlayerBounds = tempBounds.width() >= dm.widthPixels * 0.68f &&
+                                tempBounds.height() >= dm.heightPixels * 0.48f
                             // Direct eye gaze gently toward dragged/scrolled content
                             val gazeTargetY = if (event.scrollDeltaY >= 0) {
                                 tempBounds.top.toFloat()
@@ -463,6 +464,7 @@ class ReelAccessibilityService : AccessibilityService() {
         acc: SurfaceScanAccumulator
     ) {
         if (acc.visitedNodes >= MAX_SCAN_NODES) return
+        if (!node.isVisibleToUser) return
         acc.visitedNodes += 1
 
         val id = node.viewIdResourceName
@@ -488,14 +490,27 @@ class ReelAccessibilityService : AccessibilityService() {
         } else {
             val isControl = cls?.endsWith("Button") == true || cls?.endsWith("ImageView") == true
             if (!isControl && TrackedAppCatalog.isOpenOverlayExclusionToken(id)) {
-                acc.hasExcludedOverlay = true
+                node.getBoundsInScreen(tempBounds)
+                // Only treat an overlay sheet/drawer as open when it actually occupies visible screen space
+                val occupiesSheetArea = tempBounds.width() >= screenWidthPx * 0.45f &&
+                    tempBounds.height() >= screenHeightPx * 0.20f &&
+                    tempBounds.top < screenHeightPx &&
+                    tempBounds.bottom > 0
+                if (occupiesSheetArea) {
+                    acc.hasExcludedOverlay = true
+                }
             } else {
                 val tokens = listOfNotNull(id, cls)
                 if (tokens.isNotEmpty() && TrackedAppCatalog.matchesReelSurfaceHint(pkg, tokens)) {
                     acc.matchedPlayerToken = true
                 }
                 if (!acc.hasRegularWatchScreen && TrackedAppCatalog.isRegularWatchScreenToken(id)) {
-                    acc.hasRegularWatchScreen = true
+                    node.getBoundsInScreen(tempBounds)
+                    if (tempBounds.width() >= screenWidthPx * 0.40f &&
+                        tempBounds.height() >= screenHeightPx * 0.12f
+                    ) {
+                        acc.hasRegularWatchScreen = true
+                    }
                 }
                 if (!acc.hasFullscreenVerticalPager && node.isScrollable) {
                     val clsLower = cls?.lowercase().orEmpty()
@@ -594,6 +609,43 @@ class ReelAccessibilityService : AccessibilityService() {
     }
 
     private fun currentForegroundWindowPackage(): String? {
+        // Check active full-screen application windows first (immune to PiP windows & Recents glitches)
+        val dm = resources.displayMetrics
+        val minW = dm.widthPixels * 0.60f
+        val minH = dm.heightPixels * 0.45f
+        val appWindows = try {
+            windows
+        } catch (_: Throwable) {
+            null
+        }
+        if (appWindows != null) {
+            var candidatePkg: String? = null
+            for (win in appWindows) {
+                if (win.type != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) continue
+                win.getBoundsInScreen(tempBounds)
+                if (tempBounds.width() < minW || tempBounds.height() < minH) continue
+                val winRoot = try {
+                    win.root
+                } catch (_: Throwable) {
+                    null
+                } ?: continue
+                val pkgName = try {
+                    winRoot.packageName?.toString()
+                } finally {
+                    try {
+                        @Suppress("DEPRECATION")
+                        winRoot.recycle()
+                    } catch (_: Throwable) {
+                    }
+                }
+                if (!pkgName.isNullOrBlank() && pkgName != packageName) {
+                    if (win.isActive || win.isFocused) return pkgName
+                    if (candidatePkg == null) candidatePkg = pkgName
+                }
+            }
+            if (candidatePkg != null) return candidatePkg
+        }
+
         val root = try {
             rootInActiveWindow
         } catch (_: Throwable) {

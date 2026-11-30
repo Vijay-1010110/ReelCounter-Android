@@ -6,7 +6,7 @@ package com.reelcounter.app.domain.detection
  * Designed for zero polling: driven strictly by OS window/scroll callbacks and screen on/off events.
  */
 class ReelTransitionStateMachine(
-    private val reelCooldownMs: Long = 1800L,
+    private val reelCooldownMs: Long = 1200L,
     private val reopenGraceMs: Long = 4000L
 ) {
     data class StateSnapshot(

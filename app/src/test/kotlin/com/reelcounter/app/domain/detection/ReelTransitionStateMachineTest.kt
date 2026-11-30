@@ -152,20 +152,39 @@ class ReelTransitionStateMachineTest {
             )
         )
 
-        // YouTube Shorts & X fallback cues + regular watch exclusion
+        // YouTube Shorts & X fallback cues + regular watch/timeline exclusion + multi-app tokens
         assertTrue(TrackedAppCatalog.matchesShortVideoCueText("com.google.android.youtube", "Remix this short"))
         assertTrue(TrackedAppCatalog.matchesShortVideoCueText("com.twitter.android", "Pause video"))
+        assertTrue(TrackedAppCatalog.matchesShortVideoCueText("com.facebook.katana", "Original audio"))
+        assertTrue(TrackedAppCatalog.matchesShortVideoCueText("com.snapchat.android", "Spotlight"))
         assertTrue(TrackedAppCatalog.isRegularWatchScreenToken("com.google.android.youtube:id/watch_next_list"))
+        assertTrue(TrackedAppCatalog.isRegularWatchScreenToken("com.twitter.android:id/tweet_text"))
+        assertTrue(TrackedAppCatalog.isBrowserPackage("com.chrome.dev"))
+        assertFalse(TrackedAppCatalog.isExcludedUiToken("com.pinterest:id/story_pin"))
+        assertTrue(
+            TrackedAppCatalog.matchesReelSurfaceHint(
+                "com.linkedin.android",
+                listOf("com.linkedin.android:id/short_video_player")
+            )
+        )
+        assertTrue(
+            TrackedAppCatalog.matchesReelSurfaceHint(
+                "com.instagram.barcelona",
+                listOf("com.instagram.barcelona:id/barcelona_video")
+            )
+        )
     }
 
     @Test
     fun `recycled pager keeps counting full vertical swipes when fromIndex stays zero`() {
-        val sm = ReelTransitionStateMachine(reelCooldownMs = 1500L)
+        val sm = ReelTransitionStateMachine() // uses default 1200ms cooldown
         sm.onForegroundPackageChanged("com.twitter.android", isTrackedSocialApp = true, nowMs = 10_000L)
         assertTrue(sm.onVerticalScrollCandidate(12_000L, surfaceConfirmed = true, fromIndex = 0, scrollDeltaY = 480))
-        // Micro jitter at same index < 90px is ignored
+        // Bounce inside 1200ms cooldown -> ignored
+        assertFalse(sm.onVerticalScrollCandidate(12_700L, surfaceConfirmed = true, fromIndex = 0, scrollDeltaY = 480))
+        // Micro jitter at same index < 90px after cooldown -> ignored
         assertFalse(sm.onVerticalScrollCandidate(14_000L, surfaceConfirmed = true, fromIndex = 0, scrollDeltaY = 20))
-        // Full vertical swipe past cooldown still counts even if recycled ViewPager/RecyclerView kept fromIndex = 0
+        // Full vertical swipe past 1200ms cooldown -> counts even if recycled pager kept fromIndex = 0
         assertTrue(sm.onVerticalScrollCandidate(14_200L, surfaceConfirmed = true, fromIndex = 0, scrollDeltaY = 520))
         assertEquals(2, sm.snapshot().sessionReels)
     }

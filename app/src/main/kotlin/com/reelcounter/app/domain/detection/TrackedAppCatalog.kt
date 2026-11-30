@@ -85,11 +85,16 @@ object TrackedAppCatalog {
 
     private val browserPackages: Set<String> = setOf(
         "com.android.chrome",
+        "com.chrome.dev",
+        "com.chrome.beta",
+        "com.chrome.canary",
         "org.mozilla.firefox",
         "com.sec.android.app.sbrowser",
         "com.brave.browser",
         "com.microsoft.emmx",
         "com.opera.browser",
+        "com.opera.mini.native",
+        "com.vivaldi.browser",
         "com.duckduckgo.mobile.android"
     )
 
@@ -150,7 +155,10 @@ object TrackedAppCatalog {
             "short_form_video",
             "video_reels",
             "reels_ufi",
-            "reels_player"
+            "reels_player",
+            "reels_tab",
+            "reels_container",
+            "reels_video_player"
         ),
         "com.snapchat.android" to listOf(
             "spotlight_view_pager",
@@ -158,6 +166,8 @@ object TrackedAppCatalog {
             "spotlight_feed",
             "spotlight_player",
             "opera_spotlight",
+            "opera_page",
+            "opera_view_pager",
             "spotlight_cta"
         ),
         "com.twitter.android" to listOf(
@@ -180,18 +190,28 @@ object TrackedAppCatalog {
             "video_feed",
             "watch_feed",
             "media_pager",
-            "video_player_pager"
+            "video_player_pager",
+            "post_video_player",
+            "theater_video"
+        ),
+        "com.instagram.barcelona" to listOf(
+            "barcelona_video",
+            "media_viewer",
+            "video_player"
         ),
         "com.linkedin.android" to listOf(
             "short_video_player",
             "video_feed_pager",
-            "vertical_video_feed"
+            "vertical_video_feed",
+            "full_screen_video",
+            "video_tab"
         ),
         "com.pinterest" to listOf(
             "watch_feed",
             "closeup_pager",
             "video_pin",
-            "idea_pin_pager"
+            "idea_pin_pager",
+            "story_pin"
         )
     )
 
@@ -251,8 +271,8 @@ object TrackedAppCatalog {
         "dm_",
         "chat_",
         "search_",
-        "story_",
-        "stories_",
+        "story_tray",
+        "stories_tray",
         "reel_shelf",
         "shorts_shelf",
         "tab_layout"
@@ -266,7 +286,10 @@ object TrackedAppCatalog {
         "facebook.com/reel",
         "fb.watch/",
         "facebook.com/share/r/",
-        "snapchat.com/spotlight"
+        "snapchat.com/spotlight",
+        "reddit.com/watch",
+        "x.com/i/immersive",
+        "twitter.com/i/immersive"
     )
 
     private val defaultShortVideoHomePackages: Set<String> = setOf(
@@ -282,7 +305,10 @@ object TrackedAppCatalog {
         "watch_player",
         "next_gen_watch_layout",
         "watch_next_list",
-        "search_results_list"
+        "search_results_list",
+        "tweet_text",
+        "timeline_list",
+        "home_timeline"
     )
 
     private val shortVideoCueLabels: Map<String, List<String>> = mapOf(
@@ -300,8 +326,42 @@ object TrackedAppCatalog {
             "mute audio",
             "unmute audio",
             "replay video",
+            "video settings",
+            "playback speed",
             "mute",
             "unmute"
+        ),
+        "com.facebook.katana" to listOf(
+            "reels",
+            "remix",
+            "original audio",
+            "save reel",
+            "like this reel"
+        ),
+        "com.snapchat.android" to listOf(
+            "spotlight",
+            "remix",
+            "send snap"
+        ),
+        "com.reddit.frontpage" to listOf(
+            "mute",
+            "unmute",
+            "replay video",
+            "pause video",
+            "play video"
+        ),
+        "com.linkedin.android" to listOf(
+            "pause video",
+            "play video",
+            "mute",
+            "unmute"
+        ),
+        "com.pinterest" to listOf(
+            "watch",
+            "mute",
+            "unmute",
+            "pause video",
+            "play video"
         )
     )
 
