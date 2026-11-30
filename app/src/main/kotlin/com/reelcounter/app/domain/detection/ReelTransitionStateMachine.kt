@@ -32,6 +32,7 @@ class ReelTransitionStateMachine(
     private var lastExitMs: Long = 0L
     private var lastReelCountMs: Long = 0L
     private var lastCountedFromIndex: Int = -1
+    private var lastCountedToIndex: Int = -1
     private var isInReelSurface: Boolean = false
     private var pendingReels: Int = 0
     private var pendingOpens: Int = 0
@@ -66,6 +67,7 @@ class ReelTransitionStateMachine(
             sessionStartMs = nowMs
             lastFlushMs = nowMs
             lastCountedFromIndex = -1
+            lastCountedToIndex = -1
             isInReelSurface = TrackedAppCatalog.isAlwaysShortVideoApp(newPackage)
             if (!isQuickReturnToSameApp) {
                 pendingOpens += 1
@@ -80,6 +82,7 @@ class ReelTransitionStateMachine(
             isInReelSurface = inReelSurface
             if (!inReelSurface) {
                 lastCountedFromIndex = -1
+                lastCountedToIndex = -1
             }
         }
     }
@@ -91,17 +94,23 @@ class ReelTransitionStateMachine(
     fun onVerticalScrollCandidate(
         nowMs: Long,
         surfaceConfirmed: Boolean,
-        fromIndex: Int = -1
+        fromIndex: Int = -1,
+        toIndex: Int = -1,
+        scrollDeltaY: Int = 0
     ): Boolean {
         if (activePackage == null) return false
         isInReelSurface = surfaceConfirmed
         if (!isInReelSurface) {
             lastCountedFromIndex = -1
+            lastCountedToIndex = -1
             return false
         }
 
-        // If pager reports item index, avoid counting tiny intra-item scroll jitter at the same index
-        if (fromIndex >= 0 && lastCountedFromIndex == fromIndex) {
+        // Only filter tiny intra-item micro-jitter when both pager indices stayed identical and delta is small.
+        val sameIndexPair = fromIndex >= 0 &&
+            lastCountedFromIndex == fromIndex &&
+            (toIndex < 0 || lastCountedToIndex == toIndex)
+        if (sameIndexPair && kotlin.math.abs(scrollDeltaY) < 90) {
             return false
         }
         if (nowMs - lastReelCountMs < reelCooldownMs) {
@@ -110,6 +119,9 @@ class ReelTransitionStateMachine(
         lastReelCountMs = nowMs
         if (fromIndex >= 0) {
             lastCountedFromIndex = fromIndex
+        }
+        if (toIndex >= 0) {
+            lastCountedToIndex = toIndex
         }
         pendingReels += 1
         sessionReels += 1

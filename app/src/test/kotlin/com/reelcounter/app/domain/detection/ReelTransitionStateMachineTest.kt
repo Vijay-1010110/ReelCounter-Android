@@ -151,5 +151,22 @@ class ReelTransitionStateMachineTest {
                 listOf("com.pinterest:id/watch_feed")
             )
         )
+
+        // YouTube Shorts & X fallback cues + regular watch exclusion
+        assertTrue(TrackedAppCatalog.matchesShortVideoCueText("com.google.android.youtube", "Remix this short"))
+        assertTrue(TrackedAppCatalog.matchesShortVideoCueText("com.twitter.android", "Pause video"))
+        assertTrue(TrackedAppCatalog.isRegularWatchScreenToken("com.google.android.youtube:id/watch_next_list"))
+    }
+
+    @Test
+    fun `recycled pager keeps counting full vertical swipes when fromIndex stays zero`() {
+        val sm = ReelTransitionStateMachine(reelCooldownMs = 1500L)
+        sm.onForegroundPackageChanged("com.twitter.android", isTrackedSocialApp = true, nowMs = 10_000L)
+        assertTrue(sm.onVerticalScrollCandidate(12_000L, surfaceConfirmed = true, fromIndex = 0, scrollDeltaY = 480))
+        // Micro jitter at same index < 90px is ignored
+        assertFalse(sm.onVerticalScrollCandidate(14_000L, surfaceConfirmed = true, fromIndex = 0, scrollDeltaY = 20))
+        // Full vertical swipe past cooldown still counts even if recycled ViewPager/RecyclerView kept fromIndex = 0
+        assertTrue(sm.onVerticalScrollCandidate(14_200L, surfaceConfirmed = true, fromIndex = 0, scrollDeltaY = 520))
+        assertEquals(2, sm.snapshot().sessionReels)
     }
 }

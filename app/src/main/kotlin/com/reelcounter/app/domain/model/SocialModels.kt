@@ -1,5 +1,8 @@
 package com.reelcounter.app.domain.model
 
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
 data class TrackedApp(
     val packageName: String,
     val displayName: String,
@@ -70,13 +73,30 @@ data class DynamicIslandState(
     val todayTotalReels: Int = 0,
     val dailyReelLimit: Int = 50,
     val dailyTimeLimitSeconds: Long = 3600L,
-    val isInReelSurface: Boolean = false
+    val isInReelSurface: Boolean = false,
+    val expressionScale: Float = 1.0f,
+    val effectiveExpressionReels: Int = 0,
+    val effectiveExpressionTimeSeconds: Long = 0L
 ) {
     val reelProgress: Float
         get() = if (dailyReelLimit > 0) (todayTotalReels.toFloat() / dailyReelLimit) else 0f
 
     val timeProgress: Float
         get() = if (dailyTimeLimitSeconds > 0L) (todayTotalSeconds.toFloat() / dailyTimeLimitSeconds) else 0f
+
+    val activeExpressionReelLimit: Int
+        get() = when {
+            effectiveExpressionReels > 0 -> effectiveExpressionReels
+            expressionScale < 0.999f -> kotlin.math.max(1, (dailyReelLimit.coerceAtLeast(1) * expressionScale).roundToInt())
+            else -> dailyReelLimit.coerceAtLeast(1)
+        }
+
+    val activeExpressionTimeLimitSeconds: Long
+        get() = when {
+            effectiveExpressionTimeSeconds > 0L -> effectiveExpressionTimeSeconds
+            expressionScale < 0.999f -> kotlin.math.max(30L, (dailyTimeLimitSeconds.coerceAtLeast(60L) * expressionScale).roundToLong())
+            else -> dailyTimeLimitSeconds.coerceAtLeast(60L)
+        }
 
     val isOverLimit: Boolean
         get() = (dailyReelLimit > 0 && todayTotalReels >= dailyReelLimit) ||

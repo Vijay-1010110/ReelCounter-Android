@@ -234,7 +234,7 @@ data class WatcherAppearancePrefs(
     val userOverrodeRenderMode: Boolean = false,
     val autoMatchActiveApp: Boolean = false,
     val appSpecificSkins: Map<String, WatcherSkinId> = emptyMap(),
-    val islandTimeMode: IslandMetricDisplayMode = IslandMetricDisplayMode.CURRENT_SESSION,
+    val islandTimeMode: IslandMetricDisplayMode = IslandMetricDisplayMode.ACCUMULATED_TODAY,
     val islandReelMode: IslandMetricDisplayMode = IslandMetricDisplayMode.ACCUMULATED_TODAY,
     val themeMode: AppThemeMode = AppThemeMode.CLEAN_LIGHT
 ) {

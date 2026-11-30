@@ -33,8 +33,30 @@ object WatcherExpressionResolver {
             return WatcherExpression.LOVE
         }
 
-        val maxProgress = maxOf(state.reelProgress, state.timeProgress)
-        val isExtreme3xOver = maxProgress >= 3.0f
+        val isShrunkPipeline = state.expressionScale < 0.999f
+        val todayMax = maxOf(state.reelProgress, state.timeProgress)
+        val effectiveReelLimit = state.activeExpressionReelLimit.coerceAtLeast(1)
+        val effectiveTimeLimitSec = state.activeExpressionTimeLimitSeconds.coerceAtLeast(30L)
+        val sessionMaxProgress = maxOf(
+            state.sessionReels.toFloat() / effectiveReelLimit.toFloat(),
+            state.sessionSeconds.toFloat() / effectiveTimeLimitSec.toFloat()
+        )
+        val maxProgress = if (isShrunkPipeline) {
+            maxOf(sessionMaxProgress, if (todayMax < 1.0f) todayMax else 0f)
+        } else {
+            todayMax
+        }
+        val effectiveOverLimit = if (isShrunkPipeline) {
+            sessionMaxProgress >= 1.0f || state.isOverLimit
+        } else {
+            state.isOverLimit
+        }
+        val effectiveReached1xInSession = if (isShrunkPipeline) sessionMaxProgress >= 1.0f else state.isOverLimit
+        val isExtreme3xOver = if (isShrunkPipeline) {
+            sessionMaxProgress >= 3.0f || (todayMax >= 3.0f && sessionMaxProgress >= 1.0f)
+        } else {
+            todayMax >= 3.0f
+        }
         val dwellSeconds = maxOf(idleSeconds, sameReelSeconds)
 
         // Sleep activates strictly after 120 seconds on the same reel / idle,
@@ -66,7 +88,7 @@ object WatcherExpressionResolver {
 
         // Intermediate linger stage (35s..59s) before TIRED (60s) -> DROWSY (90s) -> SLEEPING (120s)
         if (dwellSeconds >= 35L) {
-            return if (state.isOverLimit || maxProgress >= 0.72f) {
+            return if (effectiveOverLimit || maxProgress >= 0.72f) {
                 WatcherExpression.WORRIED
             } else {
                 WatcherExpression.SUSPICIOUS
@@ -76,20 +98,28 @@ object WatcherExpressionResolver {
         val phase = (state.sessionSeconds.coerceAtLeast(0L) % 28L).toInt()
 
         // Fresh app open grace window: don't jump straight to ANGRY at 1x..2.9x limit
-        if (state.sessionSeconds < 8L && state.sessionReels <= 1) {
+        if (state.sessionSeconds < 8L && state.sessionReels <= 1 && !effectiveReached1xInSession) {
             return when {
-                state.isOverLimit -> WatcherExpression.WORRIED
+                effectiveOverLimit -> WatcherExpression.WORRIED
                 state.isInReelSurface -> WatcherExpression.WATCHING
                 else -> WatcherExpression.CALM
             }
         }
 
-        if (state.isOverLimit) {
-            val angryReelTrigger = (bingeThreshold.coerceAtLeast(6) * 1.3f).roundToInt()
-            val heavyBinge = state.sessionReels >= angryReelTrigger ||
+        if (effectiveReached1xInSession || (state.isOverLimit && (!isShrunkPipeline || state.sessionReels >= effectiveReelLimit))) {
+            val scaledBinge = if (isShrunkPipeline) {
+                effectiveReelLimit.coerceAtLeast(2)
+            } else {
+                (bingeThreshold.coerceAtLeast(6) * 1.3f).roundToInt()
+            }
+            val heavyBinge = state.sessionReels >= scaledBinge ||
                 state.sessionSeconds >= 480L ||
                 maxProgress >= 2.0f
-            val midSessionOver = state.sessionReels >= 6 || state.sessionSeconds >= 60L
+            val midSessionOver = if (isShrunkPipeline) {
+                sessionMaxProgress >= 1.0f || state.sessionReels >= maxOf(2, effectiveReelLimit / 2)
+            } else {
+                state.sessionReels >= 6 || state.sessionSeconds >= 60L
+            }
 
             return when {
                 heavyBinge -> when (phase) {
@@ -109,6 +139,8 @@ object WatcherExpressionResolver {
             }
         }
 
+        // Already over daily total on a shrunk re-entry while still within the shrunk session allowance:
+        // scale smoothly through CALM/WATCHING -> TIRED (72%) -> WORRIED (85%) instead of prematurely locking!
         if (maxProgress >= 0.85f) {
             return if (phase < 18) WatcherExpression.WORRIED else WatcherExpression.SUSPICIOUS
         }
@@ -116,7 +148,18 @@ object WatcherExpressionResolver {
             return if (phase < 16) WatcherExpression.TIRED else WatcherExpression.WATCHING
         }
 
-        if (state.sessionReels >= 25) {
+        val dizzyReels = if (isShrunkPipeline) {
+            maxOf(4, (effectiveReelLimit * 0.6f).roundToInt())
+        } else {
+            25
+        }
+        val sideEyeReels = if (isShrunkPipeline) {
+            maxOf(2, (effectiveReelLimit * 0.4f).roundToInt())
+        } else {
+            12
+        }
+
+        if (state.sessionReels >= dizzyReels) {
             return when (phase) {
                 in 0..10 -> WatcherExpression.DIZZY
                 in 11..18 -> WatcherExpression.SUSPICIOUS
@@ -124,8 +167,12 @@ object WatcherExpressionResolver {
                 else -> WatcherExpression.WATCHING
             }
         }
-        if (state.sessionReels >= 12) {
+        if (state.sessionReels >= sideEyeReels) {
             return if (phase < 18) WatcherExpression.SUSPICIOUS else WatcherExpression.WATCHING
+        }
+        if (isShrunkPipeline && state.isOverLimit) {
+            // Re-entered over-limit with e.g. 5-reel scaled budget, early reels 1..2
+            return if (state.sessionReels >= 1) WatcherExpression.SUSPICIOUS else WatcherExpression.WORRIED
         }
         if (state.isInReelSurface && state.sessionReels >= 3) {
             return if (phase in 12..16) WatcherExpression.AMUSED else WatcherExpression.WATCHING

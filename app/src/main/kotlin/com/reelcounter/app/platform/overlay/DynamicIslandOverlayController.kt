@@ -406,12 +406,17 @@ class DynamicIslandOverlayController(
 
         val sessionClock = ComparisonCalculator.formatClock(state.sessionSeconds)
         val todayTime = ComparisonCalculator.formatDuration(state.todayTotalSeconds)
-        expandedStatsView?.text = if (state.isInReelSurface) {
-            "${state.activeAppName}  •  Session $sessionClock (${state.sessionReels} reels)\n" +
-                "Today: $todayTime  •  ${state.todayTotalReels}/${state.dailyReelLimit} reels"
+        val budgetNote = if (state.expressionScale < 0.999f) {
+            "  •  Pace ${state.activeExpressionReelLimit}r (${(state.expressionScale * 100).toInt()}%)"
         } else {
-            "${state.activeAppName}  •  Session $sessionClock (time only)\n" +
-                "Today: $todayTime  •  Limit ${state.dailyTimeLimitSeconds / 60}m"
+            ""
+        }
+        expandedStatsView?.text = if (state.isInReelSurface) {
+            "Session $sessionClock  •  ${state.sessionReels} reels\n" +
+                "${state.activeAppName} today: $todayTime  •  ${state.todayTotalReels}/${state.dailyReelLimit} reels$budgetNote"
+        } else {
+            "Session $sessionClock  •  ${state.sessionReels} reels\n" +
+                "${state.activeAppName} today: $todayTime  •  Limit ${state.dailyTimeLimitSeconds / 60}m$budgetNote"
         }
         val activeProgress = if (state.isInReelSurface) {
             maxOf(state.reelProgress, state.timeProgress)

@@ -100,7 +100,7 @@ class WatcherPoseInterpolatorTest {
             )
         }
         assertEquals(IslandMetricDisplayMode.ACCUMULATED_TODAY, prefsSocialAuto.islandReelMode)
-        assertEquals(IslandMetricDisplayMode.CURRENT_SESSION, prefsSocialAuto.islandTimeMode)
+        assertEquals(IslandMetricDisplayMode.ACCUMULATED_TODAY, prefsSocialAuto.islandTimeMode)
     }
 
     @Test

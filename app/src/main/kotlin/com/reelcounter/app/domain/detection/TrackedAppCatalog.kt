@@ -116,11 +116,16 @@ object TrackedAppCatalog {
             "reel_main_pager",
             "reel_watch_player",
             "reel_player_overlay",
+            "reel_player_container",
+            "reel_player_underlay",
             "reel_progress_bar",
             "reel_multi_format",
             "reel_pivot_button",
+            "reel_dyn_",
             "shorts_player",
             "shorts_screen",
+            "shorts_container",
+            "shorts_pivot",
             "shorts_video_player"
         ),
         "com.zhiliaoapp.musically" to listOf(
@@ -159,7 +164,17 @@ object TrackedAppCatalog {
             "immersive_video",
             "video_pager",
             "immersive_player",
-            "vertical_video"
+            "vertical_video",
+            "immersive_feed",
+            "video_player_view",
+            "av_media_controller",
+            "media_pager",
+            "gallery_pager",
+            "playable_video",
+            "tweet_video_player",
+            "dockable_video",
+            "video_fullscreen",
+            "explore_video"
         ),
         "com.reddit.frontpage" to listOf(
             "video_feed",
@@ -263,6 +278,45 @@ object TrackedAppCatalog {
         "com.ss.android.ugc.trill" to "com.zhiliaoapp.musically"
     )
 
+    private val regularNonShortWatchTokens: List<String> = listOf(
+        "watch_player",
+        "next_gen_watch_layout",
+        "watch_next_list",
+        "search_results_list"
+    )
+
+    private val shortVideoCueLabels: Map<String, List<String>> = mapOf(
+        "com.google.android.youtube" to listOf(
+            "remix",
+            "like this video",
+            "dislike this video",
+            "shorts",
+            "play short",
+            "pause short"
+        ),
+        "com.twitter.android" to listOf(
+            "pause video",
+            "play video",
+            "mute audio",
+            "unmute audio",
+            "replay video",
+            "mute",
+            "unmute"
+        )
+    )
+
+    private val defaultShortVideoCueLabels: List<String> = listOf(
+        "original audio",
+        "remix",
+        "like this reel",
+        "like this video",
+        "mute audio",
+        "unmute audio",
+        "pause video",
+        "play video",
+        "spotlight"
+    )
+
     fun canonicalPackage(packageName: String): String = packageAliases[packageName] ?: packageName
 
     fun findDefault(packageName: String): TrackedApp? = defaultByPackage[canonicalPackage(packageName)]
@@ -281,6 +335,21 @@ object TrackedAppCatalog {
         if (rawToken.isNullOrBlank()) return false
         val lower = rawToken.lowercase()
         return excludedScrollSourceTokens.any { lower.contains(it) }
+    }
+
+    fun isRegularWatchScreenToken(rawToken: String?): Boolean {
+        if (rawToken.isNullOrBlank()) return false
+        val lower = rawToken.lowercase()
+        return regularNonShortWatchTokens.any { lower.contains(it) }
+    }
+
+    fun matchesShortVideoCueText(packageName: String, labelOrDesc: String?): Boolean {
+        if (labelOrDesc.isNullOrBlank()) return false
+        val lower = labelOrDesc.trim().lowercase()
+        if (lower.length > 96) return false
+        val canonical = canonicalPackage(packageName)
+        val cues = shortVideoCueLabels[canonical] ?: defaultShortVideoCueLabels
+        return cues.any { lower.contains(it) }
     }
 
     fun matchesShortVideoUrl(urlText: String?): Boolean {

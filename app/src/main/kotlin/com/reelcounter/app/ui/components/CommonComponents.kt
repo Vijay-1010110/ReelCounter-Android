@@ -352,11 +352,11 @@ fun DynamicIslandPreviewCard(
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = if (effectiveInReels) {
-                                "${previewState.activeAppName.ifBlank { "Social" }}  •  Session ${ComparisonCalculator.formatClock(displaySessionSeconds)} ($displaySessionReels reels)\n" +
-                                    "Today: ${ComparisonCalculator.formatDuration(displayTodaySeconds)}  •  $displayTodayReels/$dailyReelLimit reels"
+                                "Session ${ComparisonCalculator.formatClock(displaySessionSeconds)}  •  $displaySessionReels reels\n" +
+                                    "${previewState.activeAppName.ifBlank { "Social" }} today: ${ComparisonCalculator.formatDuration(displayTodaySeconds)}  •  $displayTodayReels/$dailyReelLimit reels"
                             } else {
-                                "${previewState.activeAppName.ifBlank { "Social" }}  •  Session ${ComparisonCalculator.formatClock(displaySessionSeconds)} (time only)\n" +
-                                    "Today: ${ComparisonCalculator.formatDuration(displayTodaySeconds)}"
+                                "Session ${ComparisonCalculator.formatClock(displaySessionSeconds)}  •  $displaySessionReels reels\n" +
+                                    "${previewState.activeAppName.ifBlank { "Social" }} today: ${ComparisonCalculator.formatDuration(displayTodaySeconds)}"
                             },
                             color = Color(0xFFCBD5E1),
                             style = MaterialTheme.typography.bodyMedium.copy(

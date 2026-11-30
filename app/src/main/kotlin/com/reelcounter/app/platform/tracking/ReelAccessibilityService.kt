@@ -11,7 +11,9 @@ import android.os.PowerManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.reelcounter.app.ReelCounterApplication
+import com.reelcounter.app.data.prefs.WatcherPreferences
 import com.reelcounter.app.data.repository.StatsRepositoryImpl
+import com.reelcounter.app.domain.detection.AdaptiveExpressionBudget
 import com.reelcounter.app.domain.detection.ReelTransitionStateMachine
 import com.reelcounter.app.domain.detection.TrackedAppCatalog
 import com.reelcounter.app.domain.model.DailyTotalSummary
@@ -28,6 +30,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.math.abs
 
 /**
@@ -47,6 +50,7 @@ class ReelAccessibilityService : AccessibilityService() {
     private val tempBounds = Rect()
 
     private lateinit var repository: StatsRepositoryImpl
+    private lateinit var watcherPrefs: WatcherPreferences
     private lateinit var alertManager: DoomscrollAlertManager
     private lateinit var islandController: DynamicIslandOverlayController
 
@@ -57,10 +61,15 @@ class ReelAccessibilityService : AccessibilityService() {
     private var cachedTodayBaseSummary: DailyTotalSummary = DailyTotalSummary.empty(0L)
     private var lastWidgetUpdateMs: Long = 0L
     private var lastSurfaceInspectMs: Long = 0L
+    private var currentExpressionScale: Float = 1.0f
+    private var currentEffectiveReels: Int = 0
+    private var currentEffectiveTimeSec: Long = 0L
+    private var consecutiveSystemUiTicks: Int = 0
 
     private data class ScreenSurfaceResult(
         val isInReelSurface: Boolean,
-        val hasShortUrl: Boolean = false
+        val hasShortUrl: Boolean = false,
+        val hasFullscreenVerticalPager: Boolean = false
     )
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -82,6 +91,7 @@ class ReelAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         val container = (application as ReelCounterApplication).container
         repository = container.statsRepository
+        watcherPrefs = container.watcherPreferences
         alertManager = container.alertManager
         islandController = DynamicIslandOverlayController(
             context = this,
@@ -98,12 +108,13 @@ class ReelAccessibilityService : AccessibilityService() {
 
         serviceInfo = serviceInfo.apply {
             eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+                AccessibilityEvent.TYPE_WINDOWS_CHANGED or
                 AccessibilityEvent.TYPE_VIEW_SCROLLED or
                 AccessibilityEvent.TYPE_VIEW_CLICKED or
                 AccessibilityEvent.TYPE_VIEW_LONG_CLICKED or
                 AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
             feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
-            notificationTimeout = 250
+            notificationTimeout = 200
             flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
         }
 
@@ -117,22 +128,47 @@ class ReelAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null || !isScreenInteractive) return
+        val nowMs = System.currentTimeMillis()
+
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            val activePkg = stateMachine.snapshot().activePackage
+            if (activePkg != null) {
+                val fgPkg = currentForegroundWindowPackage()
+                if (fgPkg != null && fgPkg != activePkg && !isTransientSystemOrIme(fgPkg) && fgPkg != packageName) {
+                    recordExitSnapshot(nowMs)
+                    val delta = stateMachine.onForegroundPackageChanged(fgPkg, repository.isEnabledSocialPackage(fgPkg), nowMs)
+                    if (delta != null) flushDeltaAsync(delta, triggerWidget = true)
+                    stopTickerAndHideOverlay()
+                }
+            }
+            if (event.packageName == null) return
+        }
 
         val pkg = event.packageName?.toString() ?: return
-        // Ignore system UI transient shades/keyboards without ending social session on scroll events
-        if (pkg == "com.android.systemui" || pkg == packageName) return
+        // Ignore transient IME / SystemUI notifications cleanly without killing active session prematurely
+        if (isTransientSystemOrIme(pkg) || pkg == packageName) return
 
         val isBrowser = TrackedAppCatalog.isBrowserPackage(pkg)
         val isExplicitTracked = repository.isEnabledSocialPackage(pkg)
-        val nowMs = System.currentTimeMillis()
 
-        // Early return for untracked non-browser apps before inspecting UI trees
+        // Early return for untracked non-browser apps (e.g. Launcher / Settings / Home)
         if (!isExplicitTracked && !isBrowser) {
-            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-                val previousPkg = stateMachine.snapshot().activePackage
-                val delta = stateMachine.onForegroundPackageChanged(pkg, false, nowMs)
-                if (delta != null) flushDeltaAsync(delta, triggerWidget = true)
-                if (previousPkg != null) stopTickerAndHideOverlay()
+            val previousPkg = stateMachine.snapshot().activePackage
+            if (previousPkg != null &&
+                (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                    event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+            ) {
+                val fgPkg = if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                    pkg
+                } else {
+                    currentForegroundWindowPackage()
+                }
+                if (fgPkg == pkg || (fgPkg != null && fgPkg != previousPkg && !isTransientSystemOrIme(fgPkg))) {
+                    recordExitSnapshot(nowMs)
+                    val delta = stateMachine.onForegroundPackageChanged(pkg, false, nowMs)
+                    if (delta != null) flushDeltaAsync(delta, triggerWidget = true)
+                    stopTickerAndHideOverlay()
+                }
             }
             return
         }
@@ -148,6 +184,9 @@ class ReelAccessibilityService : AccessibilityService() {
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 val previousSnapshotPkg = stateMachine.snapshot().activePackage
+                if (previousSnapshotPkg != null && (!isSocial || previousSnapshotPkg != pkg)) {
+                    recordExitSnapshot(nowMs)
+                }
                 val delta = stateMachine.onForegroundPackageChanged(
                     newPackage = pkg,
                     isTrackedSocialApp = isSocial,
@@ -165,8 +204,10 @@ class ReelAccessibilityService : AccessibilityService() {
                 }
 
                 if (previousSnapshotPkg != pkg) {
+                    consecutiveSystemUiTicks = 0
                     islandController.resetSuppression()
                     refreshTodayCacheIfNeeded()
+                    computeAndApplySessionBudget(nowMs)
                 }
 
                 val activeSurface = surfaceEval ?: inspectActiveScreenSurface(pkg, event)
@@ -239,9 +280,15 @@ class ReelAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
                 if (!isSocial) return
                 if (stateMachine.snapshot().activePackage != pkg) {
+                    if (stateMachine.snapshot().activePackage != null) {
+                        recordExitSnapshot(nowMs)
+                    }
                     val delta = stateMachine.onForegroundPackageChanged(pkg, true, nowMs)
                     if (delta != null) flushDeltaAsync(delta, triggerWidget = true)
+                    consecutiveSystemUiTicks = 0
+                    islandController.resetSuppression()
                     refreshTodayCacheIfNeeded()
+                    computeAndApplySessionBudget(nowMs)
                     ensureTickerRunning()
                 }
 
@@ -297,14 +344,17 @@ class ReelAccessibilityService : AccessibilityService() {
                     return
                 }
 
-                val isVerticalMove = event.scrollDeltaY != 0 || event.fromIndex >= 0
+                val isVerticalMove = event.scrollDeltaY != 0 ||
+                    event.scrollY > 0 ||
+                    event.fromIndex >= 0 ||
+                    event.toIndex >= 0
                 if (!isVerticalMove) return
 
                 val activeSurface = surfaceEval ?: inspectActiveScreenSurface(pkg)
                 lastSurfaceInspectMs = nowMs
                 val isExplicitPager = TrackedAppCatalog.isExplicitReelPagerNode(pkg, sourceId, sourceClass)
                 val isContainerEligible = if (source != null) {
-                    hasLargePlayerBounds || isExplicitPager
+                    hasLargePlayerBounds || isExplicitPager || activeSurface.hasFullscreenVerticalPager
                 } else {
                     activeSurface.isInReelSurface
                 }
@@ -314,7 +364,9 @@ class ReelAccessibilityService : AccessibilityService() {
                 val counted = stateMachine.onVerticalScrollCandidate(
                     nowMs = nowMs,
                     surfaceConfirmed = confirmedReels,
-                    fromIndex = event.fromIndex
+                    fromIndex = event.fromIndex,
+                    toIndex = event.toIndex,
+                    scrollDeltaY = event.scrollDeltaY
                 )
                 if (counted || wasInReels != confirmedReels) {
                     publishLiveState(nowMs)
@@ -345,7 +397,17 @@ class ReelAccessibilityService : AccessibilityService() {
 
         return try {
             val scan = SurfaceScanAccumulator()
-            scanTree(root, pkg, isBrowser, depth = 0, maxDepth = 5, acc = scan)
+            val dm = resources.displayMetrics
+            scanTree(
+                node = root,
+                pkg = pkg,
+                isBrowser = isBrowser,
+                depth = 0,
+                maxDepth = MAX_SCAN_DEPTH,
+                screenWidthPx = dm.widthPixels,
+                screenHeightPx = dm.heightPixels,
+                acc = scan
+            )
             if (isBrowser) {
                 val activeReels = if (scan.sawAddressBar) {
                     scan.matchedShortUrl
@@ -355,12 +417,19 @@ class ReelAccessibilityService : AccessibilityService() {
                 }
                 ScreenSurfaceResult(
                     isInReelSurface = activeReels,
-                    hasShortUrl = activeReels
+                    hasShortUrl = activeReels,
+                    hasFullscreenVerticalPager = scan.hasFullscreenVerticalPager
                 )
             } else {
-                val baseActive = scan.matchedPlayerToken || TrackedAppCatalog.isAlwaysShortVideoApp(pkg)
+                val cueFallbackActive = scan.hasFullscreenVerticalPager &&
+                    scan.matchedShortVideoCue &&
+                    !scan.hasRegularWatchScreen
+                val baseActive = scan.matchedPlayerToken ||
+                    TrackedAppCatalog.isAlwaysShortVideoApp(pkg) ||
+                    cueFallbackActive
                 ScreenSurfaceResult(
-                    isInReelSurface = baseActive && !scan.hasExcludedOverlay
+                    isInReelSurface = baseActive && !scan.hasExcludedOverlay,
+                    hasFullscreenVerticalPager = scan.hasFullscreenVerticalPager
                 )
             }
         } finally {
@@ -377,6 +446,10 @@ class ReelAccessibilityService : AccessibilityService() {
         var hasExcludedOverlay: Boolean = false
         var matchedShortUrl: Boolean = false
         var sawAddressBar: Boolean = false
+        var hasFullscreenVerticalPager: Boolean = false
+        var matchedShortVideoCue: Boolean = false
+        var hasRegularWatchScreen: Boolean = false
+        var visitedNodes: Int = 0
     }
 
     private fun scanTree(
@@ -385,8 +458,13 @@ class ReelAccessibilityService : AccessibilityService() {
         isBrowser: Boolean,
         depth: Int,
         maxDepth: Int,
+        screenWidthPx: Int,
+        screenHeightPx: Int,
         acc: SurfaceScanAccumulator
     ) {
+        if (acc.visitedNodes >= MAX_SCAN_NODES) return
+        acc.visitedNodes += 1
+
         val id = node.viewIdResourceName
         val cls = node.className?.toString()
 
@@ -416,17 +494,54 @@ class ReelAccessibilityService : AccessibilityService() {
                 if (tokens.isNotEmpty() && TrackedAppCatalog.matchesReelSurfaceHint(pkg, tokens)) {
                     acc.matchedPlayerToken = true
                 }
+                if (!acc.hasRegularWatchScreen && TrackedAppCatalog.isRegularWatchScreenToken(id)) {
+                    acc.hasRegularWatchScreen = true
+                }
+                if (!acc.hasFullscreenVerticalPager && node.isScrollable) {
+                    val clsLower = cls?.lowercase().orEmpty()
+                    if (clsLower.contains("recyclerview") ||
+                        clsLower.contains("viewpager") ||
+                        clsLower.contains("compose") ||
+                        clsLower.contains("pager")
+                    ) {
+                        node.getBoundsInScreen(tempBounds)
+                        if (tempBounds.width() >= screenWidthPx * 0.80f &&
+                            tempBounds.height() >= screenHeightPx * 0.68f
+                        ) {
+                            acc.hasFullscreenVerticalPager = true
+                        }
+                    }
+                }
+                if (!acc.matchedShortVideoCue) {
+                    val desc = node.contentDescription?.toString()
+                    val labelText = node.text?.toString()
+                    if (TrackedAppCatalog.matchesShortVideoCueText(pkg, desc) ||
+                        TrackedAppCatalog.matchesShortVideoCueText(pkg, labelText)
+                    ) {
+                        acc.matchedShortVideoCue = true
+                    }
+                }
             }
         }
 
         if ((isBrowser && acc.matchedShortUrl) || acc.hasExcludedOverlay) return
         if (depth >= maxDepth) return
 
-        val count = node.childCount.coerceAtMost(14)
+        val count = node.childCount.coerceAtMost(MAX_SCAN_CHILDREN)
         for (i in 0 until count) {
+            if (acc.visitedNodes >= MAX_SCAN_NODES) return
             val child = node.getChild(i) ?: continue
             try {
-                scanTree(child, pkg, isBrowser, depth + 1, maxDepth, acc)
+                scanTree(
+                    node = child,
+                    pkg = pkg,
+                    isBrowser = isBrowser,
+                    depth = depth + 1,
+                    maxDepth = maxDepth,
+                    screenWidthPx = screenWidthPx,
+                    screenHeightPx = screenHeightPx,
+                    acc = acc
+                )
             } finally {
                 @Suppress("DEPRECATION")
                 child.recycle()
@@ -443,7 +558,25 @@ class ReelAccessibilityService : AccessibilityService() {
                 val batterySaver = isOsBatterySaverOn()
                 delay(if (batterySaver) TICK_INTERVAL_BATTERY_SAVER_MS else TICK_INTERVAL_NORMAL_MS)
                 val now = System.currentTimeMillis()
-                if (stateMachine.snapshot().activePackage == null) break
+                val activePkg = stateMachine.snapshot().activePackage ?: break
+
+                // Safeguard against missed window-exit events (e.g. closing YouTube via gesture/Recents)
+                val fgPkg = currentForegroundWindowPackage()
+                if (fgPkg != null && fgPkg != activePkg && fgPkg != packageName) {
+                    if (!isTransientSystemOrIme(fgPkg)) {
+                        stopActiveTracking()
+                        break
+                    } else if (fgPkg == "com.android.systemui") {
+                        consecutiveSystemUiTicks += 1
+                        if (consecutiveSystemUiTicks >= 3) {
+                            stopActiveTracking()
+                            break
+                        }
+                    }
+                } else {
+                    consecutiveSystemUiTicks = 0
+                }
+
                 val flushIntervalMs = if (batterySaver) {
                     FLUSH_INTERVAL_BATTERY_SAVER_MS
                 } else {
@@ -460,12 +593,108 @@ class ReelAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun currentForegroundWindowPackage(): String? {
+        val root = try {
+            rootInActiveWindow
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        return try {
+            root.packageName?.toString()
+        } finally {
+            try {
+                @Suppress("DEPRECATION")
+                root.recycle()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun isTransientSystemOrIme(pkg: String): Boolean {
+        if (pkg == "com.android.systemui") return true
+        val lower = pkg.lowercase()
+        return lower.contains("inputmethod") ||
+            lower.contains("keyboard") ||
+            lower.contains("gboard") ||
+            lower.contains("swiftkey")
+    }
+
+    private fun computeAndApplySessionBudget(nowMs: Long) {
+        val currentGoals = (application as ReelCounterApplication).container.goalsPreferences.goalsFlow.value
+        val todayDay = LocalDate.now().toEpochDay()
+        val lastExit = watcherPrefs.getLastExitSnapshot()
+        val todaySummary = repository.getDaySummarySync(todayDay)
+        cachedTodayDay = todayDay
+        cachedTodayBaseSummary = todaySummary
+
+        val snap = stateMachine.snapshot()
+        val liveReels = todaySummary.totalReels + snap.unflushedReels
+        val liveSec = todaySummary.totalScreenTimeSeconds
+        val reelRatio = if (currentGoals.dailyReelLimit > 0) {
+            liveReels.toFloat() / currentGoals.dailyReelLimit.toFloat()
+        } else {
+            0f
+        }
+        val timeRatio = if (currentGoals.dailyScreenTimeMinutes > 0) {
+            liveSec.toFloat() / (currentGoals.dailyScreenTimeMinutes * 60f)
+        } else {
+            0f
+        }
+        val usageRatio = maxOf(lastExit.usageRatio, reelRatio, timeRatio)
+        val result = AdaptiveExpressionBudget.compute(
+            baseReelLimit = currentGoals.dailyReelLimit,
+            baseTimeLimitMinutes = currentGoals.dailyScreenTimeMinutes,
+            usageRatioAtExit = usageRatio,
+            lastExitMs = lastExit.exitMs,
+            nowMs = nowMs,
+            endOfExitDayMs = lastExit.endOfDayMs,
+            isSameDayAsExit = lastExit.epochDay == todayDay
+        )
+        currentExpressionScale = result.scale
+        currentEffectiveReels = result.effectiveReelLimit
+        currentEffectiveTimeSec = result.effectiveTimeLimitSeconds
+    }
+
+    private fun recordExitSnapshot(nowMs: Long) {
+        if (!::watcherPrefs.isInitialized) return
+        val currentGoals = (application as ReelCounterApplication).container.goalsPreferences.goalsFlow.value
+        val today = LocalDate.now()
+        val todayDay = today.toEpochDay()
+        val endOfDayMs = today.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val snap = stateMachine.snapshot()
+        val unflushedSec = if (snap.lastFlushMs > 0L) ((nowMs - snap.lastFlushMs).coerceAtLeast(0L)) / 1000L else 0L
+        val totalReels = cachedTodayBaseSummary.totalReels + snap.unflushedReels
+        val totalSec = cachedTodayBaseSummary.totalScreenTimeSeconds + unflushedSec
+        val reelRatio = if (currentGoals.dailyReelLimit > 0) {
+            totalReels.toFloat() / currentGoals.dailyReelLimit.toFloat()
+        } else {
+            0f
+        }
+        val timeRatio = if (currentGoals.dailyScreenTimeMinutes > 0) {
+            totalSec.toFloat() / (currentGoals.dailyScreenTimeMinutes * 60f)
+        } else {
+            0f
+        }
+        watcherPrefs.saveLastExitSnapshot(
+            WatcherPreferences.LastExitSnapshot(
+                epochDay = todayDay,
+                exitMs = nowMs,
+                endOfDayMs = endOfDayMs,
+                usageRatio = maxOf(reelRatio, timeRatio)
+            )
+        )
+    }
+
     private fun isOsBatterySaverOn(): Boolean {
         return (application as ReelCounterApplication).container.osBatterySaverFlow.value
     }
 
     private fun stopActiveTracking() {
-        val delta = stateMachine.endCurrentSession(System.currentTimeMillis())
+        val nowMs = System.currentTimeMillis()
+        if (stateMachine.snapshot().activePackage != null) {
+            recordExitSnapshot(nowMs)
+        }
+        val delta = stateMachine.endCurrentSession(nowMs)
         if (delta != null) {
             flushDeltaAsync(delta, triggerWidget = true)
         }
@@ -509,7 +738,10 @@ class ReelAccessibilityService : AccessibilityService() {
             todayTotalReels = cachedTodayBaseSummary.totalReels + snap.unflushedReels,
             dailyReelLimit = currentGoals.dailyReelLimit,
             dailyTimeLimitSeconds = currentGoals.dailyScreenTimeMinutes * 60L,
-            isInReelSurface = snap.isInReelSurface
+            isInReelSurface = snap.isInReelSurface,
+            expressionScale = currentExpressionScale,
+            effectiveExpressionReels = currentEffectiveReels,
+            effectiveExpressionTimeSeconds = currentEffectiveTimeSec
         )
 
         repository.updateDynamicIslandState(liveState)
@@ -593,5 +825,8 @@ class ReelAccessibilityService : AccessibilityService() {
         private const val WIDGET_UPDATE_COOLDOWN_MS = 60_000L
         private const val SURFACE_RECHECK_COOLDOWN_MS = 750L
         private const val SURFACE_RECHECK_BATTERY_SAVER_MS = 2_000L
+        private const val MAX_SCAN_DEPTH = 16
+        private const val MAX_SCAN_CHILDREN = 24
+        private const val MAX_SCAN_NODES = 180
     }
 }

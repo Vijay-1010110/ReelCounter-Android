@@ -36,6 +36,14 @@ class WatcherPreferences(context: Context) {
             // Auto-configure based on hardware tier (Mid-to-Flagship -> Bloom ON / battery-saver render OFF)
             deviceCapability.defaultOptimizedRenderMode
         }
+        val islandDefaultsV2 = prefs.getBoolean(KEY_ISLAND_DEFAULTS_V2, false)
+        if (!islandDefaultsV2) {
+            prefs.edit()
+                .putBoolean(KEY_ISLAND_DEFAULTS_V2, true)
+                .putString(KEY_ISLAND_TIME_MODE, IslandMetricDisplayMode.ACCUMULATED_TODAY.id)
+                .putString(KEY_ISLAND_REEL_MODE, IslandMetricDisplayMode.ACCUMULATED_TODAY.id)
+                .apply()
+        }
         return WatcherAppearancePrefs(
             skinId = WatcherSkinId.fromId(prefs.getString(KEY_SKIN_ID, WatcherSkinId.BIG_EYES.id)),
             avatarConfig = WatcherAvatarConfig(
@@ -52,7 +60,7 @@ class WatcherPreferences(context: Context) {
             appSpecificSkins = decodeAppSkins(prefs.getString(KEY_APP_SPECIFIC_SKINS, null)),
             islandTimeMode = IslandMetricDisplayMode.fromId(
                 prefs.getString(KEY_ISLAND_TIME_MODE, null),
-                IslandMetricDisplayMode.CURRENT_SESSION
+                IslandMetricDisplayMode.ACCUMULATED_TODAY
             ),
             islandReelMode = IslandMetricDisplayMode.fromId(
                 prefs.getString(KEY_ISLAND_REEL_MODE, null),
@@ -100,6 +108,29 @@ class WatcherPreferences(context: Context) {
         return out
     }
 
+    data class LastExitSnapshot(
+        val epochDay: Long,
+        val exitMs: Long,
+        val endOfDayMs: Long,
+        val usageRatio: Float
+    )
+
+    fun getLastExitSnapshot(): LastExitSnapshot = LastExitSnapshot(
+        epochDay = prefs.getLong(KEY_LAST_EXIT_DAY, -1L),
+        exitMs = prefs.getLong(KEY_LAST_EXIT_MS, 0L),
+        endOfDayMs = prefs.getLong(KEY_LAST_EXIT_EOD_MS, 0L),
+        usageRatio = prefs.getFloat(KEY_LAST_EXIT_USAGE, 0f)
+    )
+
+    fun saveLastExitSnapshot(snapshot: LastExitSnapshot) {
+        prefs.edit()
+            .putLong(KEY_LAST_EXIT_DAY, snapshot.epochDay)
+            .putLong(KEY_LAST_EXIT_MS, snapshot.exitMs)
+            .putLong(KEY_LAST_EXIT_EOD_MS, snapshot.endOfDayMs)
+            .putFloat(KEY_LAST_EXIT_USAGE, snapshot.usageRatio)
+            .apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "reel_counter_watcher"
         private const val KEY_SKIN_ID = "skin_id"
@@ -116,6 +147,11 @@ class WatcherPreferences(context: Context) {
         private const val KEY_APP_SPECIFIC_SKINS = "app_specific_skins"
         private const val KEY_ISLAND_TIME_MODE = "island_time_mode"
         private const val KEY_ISLAND_REEL_MODE = "island_reel_mode"
+        private const val KEY_ISLAND_DEFAULTS_V2 = "island_defaults_v2_today"
         private const val KEY_THEME_MODE = "app_theme_mode"
+        private const val KEY_LAST_EXIT_DAY = "adaptive_last_exit_day"
+        private const val KEY_LAST_EXIT_MS = "adaptive_last_exit_ms"
+        private const val KEY_LAST_EXIT_EOD_MS = "adaptive_last_exit_eod_ms"
+        private const val KEY_LAST_EXIT_USAGE = "adaptive_last_exit_usage"
     }
 }
