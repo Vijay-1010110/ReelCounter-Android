@@ -56,8 +56,11 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reelcounter.app.domain.analytics.ComparisonCalculator
@@ -308,14 +311,24 @@ fun DynamicIslandPreviewCard(
                                 }
                         )
                         Text(
-                            text = if (effectiveInReels) {
-                                "$previewTimeText  •  $previewReelValue reels"
-                            } else {
-                                previewTimeText
+                            text = buildAnnotatedString {
+                                append(previewTimeText)
+                                if (effectiveInReels) {
+                                    append("  •  ")
+                                    withStyle(
+                                        SpanStyle(
+                                            color = Color.White,
+                                            fontSize = 17.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    ) {
+                                        append(previewReelValue.toString())
+                                    }
+                                }
                             },
-                            color = Color.White,
+                            color = Color(0xFFE2E8F0),
                             style = MaterialTheme.typography.titleSmall.copy(
-                                fontSize = 14.sp,
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFeatureSettings = "tnum"
                             )

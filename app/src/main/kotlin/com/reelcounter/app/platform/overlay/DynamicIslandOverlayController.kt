@@ -8,6 +8,11 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.Spannable
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -59,6 +64,7 @@ class DynamicIslandOverlayController(
     private var swipeRingIndex = 0
     private var suppressedForPackage: String? = null
     private val tempEmojiLoc = IntArray(2)
+    private val compactSpannable = SpannableStringBuilder()
 
     fun resetSuppression() {
         suppressedForPackage = null
@@ -189,9 +195,9 @@ class DynamicIslandOverlayController(
         }
 
         val label = TextView(context).apply {
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(Color.parseColor("#E2E8F0"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             fontFeatureSettings = "tnum"
         }
 
@@ -383,7 +389,17 @@ class DynamicIslandOverlayController(
             IslandMetricDisplayMode.CURRENT_SESSION -> state.sessionReels
         }
         compactLabel?.text = if (state.isInReelSurface) {
-            "$timeText  •  $reelValue reels"
+            compactSpannable.clear()
+            compactSpannable.clearSpans()
+            compactSpannable.append(timeText)
+            compactSpannable.append("  •  ")
+            val numStart = compactSpannable.length
+            compactSpannable.append(reelValue.toString())
+            val numEnd = compactSpannable.length
+            compactSpannable.setSpan(RelativeSizeSpan(1.26f), numStart, numEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            compactSpannable.setSpan(StyleSpan(Typeface.BOLD), numStart, numEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            compactSpannable.setSpan(ForegroundColorSpan(Color.WHITE), numStart, numEnd, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            compactSpannable
         } else {
             timeText
         }
