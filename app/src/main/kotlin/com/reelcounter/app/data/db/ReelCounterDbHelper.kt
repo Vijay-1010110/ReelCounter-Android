@@ -48,6 +48,45 @@ class ReelCounterDbHelper(context: Context) :
         if (oldVersion < 1) {
             onCreate(db)
         }
+        if (oldVersion < 2) {
+            deduplicateTikTokEntries(db)
+        }
+    }
+
+    private fun deduplicateTikTokEntries(db: SQLiteDatabase) {
+        val aliasPkg = "com.ss.android.ugc.trill"
+        val canonicalPkg = "com.zhiliaoapp.musically"
+        db.beginTransaction()
+        try {
+            db.rawQuery(
+                "SELECT epoch_day, screen_time_seconds, reel_count, open_count FROM $TABLE_DAILY_USAGE WHERE package_name = ?",
+                arrayOf(aliasPkg)
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val day = cursor.getLong(0)
+                    val sec = cursor.getLong(1)
+                    val reels = cursor.getInt(2)
+                    val opens = cursor.getInt(3)
+                    db.execSQL(
+                        """
+                        INSERT INTO $TABLE_DAILY_USAGE (epoch_day, package_name, screen_time_seconds, reel_count, open_count)
+                        VALUES (?, ?, ?, ?, ?)
+                        ON CONFLICT(epoch_day, package_name) DO UPDATE SET
+                            screen_time_seconds = screen_time_seconds + excluded.screen_time_seconds,
+                            reel_count = reel_count + excluded.reel_count,
+                            open_count = open_count + excluded.open_count
+                        """.trimIndent(),
+                        arrayOf<Any>(day, canonicalPkg, sec, reels, opens)
+                    )
+                }
+            }
+            db.delete(TABLE_DAILY_USAGE, "package_name = ?", arrayOf(aliasPkg))
+            db.delete(TABLE_TRACKED_APPS, "package_name = ?", arrayOf(aliasPkg))
+            seedDefaultApps(db)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     private fun seedDefaultApps(db: SQLiteDatabase) {
@@ -115,6 +154,7 @@ class ReelCounterDbHelper(context: Context) :
         addedOpens: Int
     ) {
         if (addedSeconds <= 0L && addedReels <= 0 && addedOpens <= 0) return
+        val canonicalPkg = TrackedAppCatalog.canonicalPackage(packageName)
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -125,7 +165,7 @@ class ReelCounterDbHelper(context: Context) :
 
             db.rawQuery(
                 "SELECT screen_time_seconds, reel_count, open_count FROM $TABLE_DAILY_USAGE WHERE epoch_day = ? AND package_name = ?",
-                arrayOf(epochDay.toString(), packageName)
+                arrayOf(epochDay.toString(), canonicalPkg)
             ).use { cursor ->
                 if (cursor.moveToFirst()) {
                     exists = true
@@ -137,7 +177,7 @@ class ReelCounterDbHelper(context: Context) :
 
             val cv = ContentValues().apply {
                 put("epoch_day", epochDay)
-                put("package_name", packageName)
+                put("package_name", canonicalPkg)
                 put("screen_time_seconds", existingSeconds + addedSeconds.coerceAtLeast(0L))
                 put("reel_count", existingReels + addedReels.coerceAtLeast(0))
                 put("open_count", existingOpens + addedOpens.coerceAtLeast(0))
@@ -148,7 +188,7 @@ class ReelCounterDbHelper(context: Context) :
                     TABLE_DAILY_USAGE,
                     cv,
                     "epoch_day = ? AND package_name = ?",
-                    arrayOf(epochDay.toString(), packageName)
+                    arrayOf(epochDay.toString(), canonicalPkg)
                 )
             } else {
                 db.insert(TABLE_DAILY_USAGE, null, cv)
@@ -170,6 +210,7 @@ class ReelCounterDbHelper(context: Context) :
         minOpenCount: Int
     ) {
         if (minScreenTimeSeconds <= 0L && minOpenCount <= 0) return
+        val canonicalPkg = TrackedAppCatalog.canonicalPackage(packageName)
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -180,7 +221,7 @@ class ReelCounterDbHelper(context: Context) :
 
             db.rawQuery(
                 "SELECT screen_time_seconds, reel_count, open_count FROM $TABLE_DAILY_USAGE WHERE epoch_day = ? AND package_name = ?",
-                arrayOf(epochDay.toString(), packageName)
+                arrayOf(epochDay.toString(), canonicalPkg)
             ).use { cursor ->
                 if (cursor.moveToFirst()) {
                     exists = true
@@ -195,7 +236,7 @@ class ReelCounterDbHelper(context: Context) :
             if (!exists || finalSeconds > existingSeconds || finalOpens > existingOpens) {
                 val cv = ContentValues().apply {
                     put("epoch_day", epochDay)
-                    put("package_name", packageName)
+                    put("package_name", canonicalPkg)
                     put("screen_time_seconds", finalSeconds)
                     put("reel_count", existingReels)
                     put("open_count", finalOpens)
@@ -205,7 +246,7 @@ class ReelCounterDbHelper(context: Context) :
                         TABLE_DAILY_USAGE,
                         cv,
                         "epoch_day = ? AND package_name = ?",
-                        arrayOf(epochDay.toString(), packageName)
+                        arrayOf(epochDay.toString(), canonicalPkg)
                     )
                 } else {
                     db.insert(TABLE_DAILY_USAGE, null, cv)
@@ -275,7 +316,7 @@ class ReelCounterDbHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "reel_counter.db"
-        private const val DATABASE_VERSION = 1
+        private const val DATABASE_VERSION = 2
         private const val TABLE_DAILY_USAGE = "daily_app_usage"
         private const val TABLE_TRACKED_APPS = "tracked_apps"
     }

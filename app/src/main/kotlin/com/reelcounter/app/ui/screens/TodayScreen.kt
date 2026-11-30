@@ -109,6 +109,7 @@ fun TodayScreen(
                         style = MaterialTheme.typography.headlineMedium
                     )
                     if (state.permissionStatus.coreSetupComplete) {
+                        val liveIsland = state.dynamicIslandState
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = EmeraldSoft
@@ -118,14 +119,28 @@ fun TodayScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(EmeraldAccent)
-                                )
+                                if (liveIsland.isVisible && liveIsland.activePackageName.isNotBlank()) {
+                                    WatcherEmoji(
+                                        skinId = state.watcherAppearance.resolveInAppSkinForPackage(liveIsland.activePackageName),
+                                        expression = WatcherExpression.WATCHING,
+                                        avatarConfig = state.watcherAppearance.avatarConfig,
+                                        optimized = true,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(EmeraldAccent)
+                                    )
+                                }
                                 Text(
-                                    text = "Live",
+                                    text = if (liveIsland.isVisible && liveIsland.activeAppName.isNotBlank()) {
+                                        "Live · ${liveIsland.activeAppName}"
+                                    } else {
+                                        "Live"
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = EmeraldAccent,
                                     fontWeight = FontWeight.SemiBold
@@ -258,7 +273,8 @@ fun TodayScreen(
                             maxSeconds = maxSeconds,
                             accumulatedSeconds = today.totalScreenTimeSeconds,
                             accumulatedReels = today.totalReels,
-                            resolvedSkin = state.watcherAppearance.resolveSkinForPackage(app.packageName)
+                            resolvedSkin = state.watcherAppearance.resolveInAppSkinForPackage(app.packageName),
+                            avatarConfig = state.watcherAppearance.avatarConfig
                         )
                         if (index != mostUsedApps.lastIndex) {
                             Spacer(modifier = Modifier.height(14.dp))
@@ -527,7 +543,8 @@ private fun AppBreakdownRow(
     maxSeconds: Long,
     accumulatedSeconds: Long,
     accumulatedReels: Int,
-    resolvedSkin: WatcherSkinId
+    resolvedSkin: WatcherSkinId,
+    avatarConfig: com.reelcounter.app.domain.model.WatcherAvatarConfig
 ) {
     val ratio = (app.screenTimeSeconds.toFloat() / maxSeconds.toFloat()).coerceIn(0.03f, 1f)
     val timeSharePct = if (accumulatedSeconds > 0L) {
@@ -557,6 +574,7 @@ private fun AppBreakdownRow(
                     WatcherEmoji(
                         skinId = resolvedSkin,
                         expression = WatcherExpression.CALM,
+                        avatarConfig = avatarConfig,
                         optimized = true,
                         modifier = Modifier.size(26.dp)
                     )

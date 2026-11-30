@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.reelcounter.app.domain.compliance.LegalDocumentType
 import com.reelcounter.app.domain.compliance.PlayStoreDocuments
 import com.reelcounter.app.domain.compliance.ProminentDisclosureKind
+import com.reelcounter.app.domain.detection.TrackedAppCatalog
 import com.reelcounter.app.domain.model.AppThemeMode
 import com.reelcounter.app.domain.model.TrackedApp
 import com.reelcounter.app.domain.model.UserGoals
@@ -209,7 +210,7 @@ fun GoalsAndAppsScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     state.trackedApps.forEachIndexed { idx, app ->
-                        val resolvedSkin = appearance.resolveSkinForPackage(app.packageName)
+                        val resolvedSkin = appearance.resolveInAppSkinForPackage(app.packageName)
                         val explicitOverride = appearance.appSpecificSkins[app.packageName]
 
                         Row(
@@ -249,12 +250,8 @@ fun GoalsAndAppsScreen(
                                     Text(
                                         text = if (explicitOverride != null) {
                                             "Emoji: ${explicitOverride.displayName}"
-                                        } else if (
-                                            appearance.autoMatchActiveApp &&
-                                            appearance.skinId.category == WatcherSkinCategory.SOCIAL &&
-                                            WatcherSkinId.socialLogoForPackage(app.packageName) != null
-                                        ) {
-                                            "Auto logo (${resolvedSkin.displayName})"
+                                        } else if (WatcherSkinId.socialLogoForPackage(app.packageName) != null) {
+                                            "App logo (${resolvedSkin.displayName})"
                                         } else {
                                             app.packageName
                                         },
@@ -585,10 +582,10 @@ fun GoalsAndAppsScreen(
     }
 
     if (showAppPicker) {
-        val existingPkgs = state.trackedApps.map { it.packageName }.toSet()
+        val existingPkgs = state.trackedApps.map { TrackedAppCatalog.canonicalPackage(it.packageName) }.toSet()
         val query = appPickerSearch.trim().lowercase()
         val candidates = state.installedCandidateApps
-            .filter { it.packageName !in existingPkgs }
+            .filter { TrackedAppCatalog.canonicalPackage(it.packageName) !in existingPkgs }
             .filter {
                 query.isEmpty() ||
                     it.displayName.lowercase().contains(query) ||

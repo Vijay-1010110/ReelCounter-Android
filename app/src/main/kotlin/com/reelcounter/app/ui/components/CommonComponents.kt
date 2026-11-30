@@ -73,6 +73,7 @@ import com.reelcounter.app.domain.detection.WatcherExpressionResolver
 import com.reelcounter.app.domain.model.DynamicIslandState
 import com.reelcounter.app.domain.model.IslandMetricDisplayMode
 import com.reelcounter.app.domain.model.WatcherAppearancePrefs
+import com.reelcounter.app.domain.model.WatcherExpression
 import com.reelcounter.app.ui.theme.AmberAccent
 import com.reelcounter.app.ui.theme.CoralAccent
 import com.reelcounter.app.ui.theme.CoralSoft
@@ -202,11 +203,23 @@ fun DynamicIslandPreviewCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = if (islandState.isVisible) "Live Dynamic Island" else "Dynamic Island Pill",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                WatcherEmoji(
+                    skinId = watcherAppearance.resolveInAppSkinForPackage(previewPackage),
+                    expression = WatcherExpression.CALM,
+                    avatarConfig = watcherAppearance.avatarConfig,
+                    optimized = true,
+                    modifier = Modifier.size(22.dp)
+                )
+                Text(
+                    text = if (islandState.isVisible) "Live Dynamic Island" else "Dynamic Island Pill",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)

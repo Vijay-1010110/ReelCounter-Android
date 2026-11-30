@@ -2,6 +2,7 @@ package com.reelcounter.app.data.repository
 
 import com.reelcounter.app.data.db.ReelCounterDbHelper
 import com.reelcounter.app.data.prefs.GoalsPreferences
+import com.reelcounter.app.domain.detection.TrackedAppCatalog
 import com.reelcounter.app.domain.model.DailyTotalSummary
 import com.reelcounter.app.domain.model.DynamicIslandState
 import com.reelcounter.app.domain.model.TrackedApp
@@ -45,10 +46,16 @@ class StatsRepositoryImpl(
 
     fun isEnabledSocialPackage(packageName: String?): Boolean {
         if (packageName == null) return false
-        return packageName in cachedEnabledPackages
+        val canonical = TrackedAppCatalog.canonicalPackage(packageName)
+        return packageName in cachedEnabledPackages || canonical in cachedEnabledPackages
     }
 
-    fun getTrackedAppMeta(packageName: String): TrackedApp? = cachedAppsByPackage[packageName]
+    fun getTrackedAppMeta(packageName: String): TrackedApp? {
+        val canonical = TrackedAppCatalog.canonicalPackage(packageName)
+        return cachedAppsByPackage[canonical]
+            ?: cachedAppsByPackage[packageName]
+            ?: TrackedAppCatalog.findDefault(canonical)
+    }
 
     fun updateDynamicIslandState(state: DynamicIslandState) {
         _dynamicIslandState.value = state
@@ -92,8 +99,9 @@ class StatsRepositoryImpl(
         addedReels: Int,
         addedOpens: Int
     ) {
+        val canonical = TrackedAppCatalog.canonicalPackage(packageName)
         withContext(Dispatchers.IO) {
-            db.incrementUsage(epochDay, packageName, addedSeconds, addedReels, addedOpens)
+            db.incrementUsage(epochDay, canonical, addedSeconds, addedReels, addedOpens)
         }
         invalidationSignal.tryEmit(Unit)
     }
@@ -104,9 +112,10 @@ class StatsRepositoryImpl(
     ) {
         withContext(Dispatchers.IO) {
             for ((pkg, pair) in packageStats) {
+                val canonical = TrackedAppCatalog.canonicalPackage(pkg)
                 db.reconcileUsageFloor(
                     epochDay = epochDay,
-                    packageName = pkg,
+                    packageName = canonical,
                     minScreenTimeSeconds = pair.first,
                     minOpenCount = pair.second
                 )

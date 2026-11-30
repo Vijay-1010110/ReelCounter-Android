@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import com.reelcounter.app.data.repository.StatsRepositoryImpl
+import com.reelcounter.app.domain.detection.TrackedAppCatalog
 import com.reelcounter.app.domain.model.TrackedApp
 import java.time.LocalDate
 import java.time.ZoneId
@@ -48,7 +49,8 @@ object UsageStatsSyncHelper {
 
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
-            val pkg = event.packageName ?: continue
+            val rawPkg = event.packageName ?: continue
+            val pkg = TrackedAppCatalog.canonicalPackage(rawPkg)
             if (!repository.isEnabledSocialPackage(pkg)) {
                 if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED && currentForegroundPkg != null && currentForegroundPkg != pkg) {
                     val started = activeStartByPkg.remove(currentForegroundPkg)

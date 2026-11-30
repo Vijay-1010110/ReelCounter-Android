@@ -84,6 +84,15 @@ class WatcherPoseInterpolatorTest {
         assertEquals(WatcherSkinId.BIG_EYES, nonLogoPrefs.resolveSkinForPackage(igPkg))
         assertEquals(WatcherSkinId.SPORT_TROPHY, nonLogoPrefs.resolveSkinForPackage("com.reddit.frontpage"))
 
+        // In-app lists ALWAYS show associated social logo or explicit per-app emoji, never overridden by global island skin
+        assertEquals(WatcherSkinId.SOCIAL_INSTAGRAM, nonLogoPrefs.resolveInAppSkinForPackage(igPkg))
+        assertEquals(WatcherSkinId.SOCIAL_TIKTOK, nonLogoPrefs.resolveInAppSkinForPackage("com.ss.android.ugc.trill"))
+        assertEquals(WatcherSkinId.SPORT_TROPHY, nonLogoPrefs.resolveInAppSkinForPackage("com.reddit.frontpage"))
+
+        // Verify TikTok is never duplicated inside TrackedAppCatalog.defaultApps
+        assertEquals(1, TrackedAppCatalog.defaultApps.count { it.displayName == "TikTok" })
+        assertEquals("com.zhiliaoapp.musically", TrackedAppCatalog.canonicalPackage("com.ss.android.ugc.trill"))
+
         for (app in TrackedAppCatalog.defaultApps) {
             assertTrue(
                 "${app.packageName} should map to a Social Logo skin",

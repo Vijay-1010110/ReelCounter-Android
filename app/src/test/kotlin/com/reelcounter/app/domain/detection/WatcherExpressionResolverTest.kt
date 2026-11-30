@@ -68,7 +68,7 @@ class WatcherExpressionResolverTest {
     }
 
     @Test
-    fun `exceeding 3x limit closes eyes on scroll for 10s then opens angry then sleeps at 120s`() {
+    fun `exceeding 3x limit closes eyes on scroll for 3s then opens angry then sleeps at 120s`() {
         val tripleOver = baseState(
             sessionSeconds = 300L,
             sessionReels = 25,
@@ -77,20 +77,20 @@ class WatcherExpressionResolverTest {
             isInReelSurface = true
         )
 
-        // Immediately on scroll (0..9s): eyes squeeze shut in anger (FRUSTRATED)
+        // Immediately on scroll (0..2s): eyes squeeze shut in anger (FRUSTRATED)
         assertEquals(
             WatcherExpression.FRUSTRATED,
             WatcherExpressionResolver.resolve(tripleOver, sameReelSeconds = 0L)
         )
         assertEquals(
             WatcherExpression.FRUSTRATED,
-            WatcherExpressionResolver.resolve(tripleOver, sameReelSeconds = 9L)
+            WatcherExpressionResolver.resolve(tripleOver, sameReelSeconds = 2L)
         )
 
-        // After 10s without scrolling (10..34s): eyes open glaring fiercely (ANGRY)
+        // After 3s without scrolling (3..34s): eyes open glaring fiercely (ANGRY)
         assertEquals(
             WatcherExpression.ANGRY,
-            WatcherExpressionResolver.resolve(tripleOver, sameReelSeconds = 10L)
+            WatcherExpressionResolver.resolve(tripleOver, sameReelSeconds = 3L)
         )
         assertEquals(
             WatcherExpression.ANGRY,

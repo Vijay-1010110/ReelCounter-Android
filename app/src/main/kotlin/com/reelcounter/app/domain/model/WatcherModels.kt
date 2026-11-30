@@ -245,17 +245,34 @@ data class WatcherAppearancePrefs(
         osBatterySaverActive || optimizedMode
 
     /**
-     * Skin resolution precedence:
+     * Floating Dynamic Island overlay precedence:
      * 1. Explicit per-app custom emoji override (`appSpecificSkins[packageName]`)
      * 2. Active social app logo skin if `autoMatchActiveApp` is enabled for the Social Logos category
      * 3. Global default skin (`skinId`)
      */
     fun resolveSkinForPackage(packageName: String?): WatcherSkinId {
         if (!packageName.isNullOrBlank()) {
+            val canonical = com.reelcounter.app.domain.detection.TrackedAppCatalog.canonicalPackage(packageName)
             appSpecificSkins[packageName]?.let { return it }
+            appSpecificSkins[canonical]?.let { return it }
             if (autoMatchActiveApp && skinId.category == WatcherSkinCategory.SOCIAL) {
                 WatcherSkinId.socialLogoForPackage(packageName)?.let { return it }
             }
+        }
+        return skinId
+    }
+
+    /**
+     * In-app lists (Most Used Today, Live status section, Tracked Apps) ALWAYS display
+     * the app's associated icon (explicit per-app emoji override or built-in social logo),
+     * regardless of whatever global skin is selected for the floating Dynamic Island.
+     */
+    fun resolveInAppSkinForPackage(packageName: String?): WatcherSkinId {
+        if (!packageName.isNullOrBlank()) {
+            val canonical = com.reelcounter.app.domain.detection.TrackedAppCatalog.canonicalPackage(packageName)
+            appSpecificSkins[packageName]?.let { return it }
+            appSpecificSkins[canonical]?.let { return it }
+            WatcherSkinId.socialLogoForPackage(packageName)?.let { return it }
         }
         return skinId
     }

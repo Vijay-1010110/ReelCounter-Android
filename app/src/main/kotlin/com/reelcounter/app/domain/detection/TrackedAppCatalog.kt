@@ -31,13 +31,6 @@ object TrackedAppCatalog {
             supportsReels = true
         ),
         TrackedApp(
-            packageName = "com.ss.android.ugc.trill",
-            displayName = "TikTok",
-            shortCode = "TT",
-            accentHex = 0xFF14B8A6,
-            supportsReels = true
-        ),
-        TrackedApp(
             packageName = "com.facebook.katana",
             displayName = "Facebook",
             shortCode = "FB",
@@ -266,7 +259,13 @@ object TrackedAppCatalog {
         "com.ss.android.ugc.trill"
     )
 
-    fun findDefault(packageName: String): TrackedApp? = defaultByPackage[packageName]
+    private val packageAliases: Map<String, String> = mapOf(
+        "com.ss.android.ugc.trill" to "com.zhiliaoapp.musically"
+    )
+
+    fun canonicalPackage(packageName: String): String = packageAliases[packageName] ?: packageName
+
+    fun findDefault(packageName: String): TrackedApp? = defaultByPackage[canonicalPackage(packageName)]
 
     fun isBrowserPackage(packageName: String): Boolean = packageName in browserPackages
 

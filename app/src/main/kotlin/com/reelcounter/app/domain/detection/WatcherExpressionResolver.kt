@@ -13,9 +13,9 @@ import kotlin.math.roundToInt
  *   35s..59s (settling WORRIED/SUSPICIOUS) -> 60s..89s (TIRED) -> 90s..119s (DROWSY) -> 120s+ (SLEEPING).
  * - Swiping to a new reel wakes the Watcher (SURPRISED -> WATCHING).
  * - When daily reels or time exceed 3x (300%+) of limit:
- *   - On every reel scroll (`sameReelSeconds < 10s`), squeezes eyes shut in anger (FRUSTRATED).
- *   - After 10s without scrolling (`10s..34s`), opens eyes glaring fiercely (ANGRY).
- *   - Scrolling again immediately closes/squeezes eyes in anger for another 10s, while lingering
+ *   - On every reel scroll (`sameReelSeconds < 3s`), squeezes eyes shut in anger (FRUSTRATED).
+ *   - After 3s without scrolling (`3s..34s`), opens eyes glaring fiercely (ANGRY).
+ *   - Scrolling again immediately closes/squeezes eyes in anger for another 3s, while lingering
  *     beyond 35s->120s still moves smoothly through tired stages into sleep.
  */
 object WatcherExpressionResolver {
@@ -49,11 +49,11 @@ object WatcherExpressionResolver {
             return WatcherExpression.TIRED
         }
 
-        // At 3x+ limit, scrolling a new reel triggers a 10s squeezed-eye anger pulse,
-        // then eyes open fiercely (ANGRY) at 10s..34s, then step into tired/sleep stages from 35s->120s.
+        // At 3x+ limit, scrolling a new reel triggers a 3s squeezed-eye anger pulse,
+        // then eyes open fiercely (ANGRY) at 3s..34s, then step into tired/sleep stages from 35s->120s.
         if (isExtreme3xOver) {
             return when {
-                dwellSeconds < 10L -> WatcherExpression.FRUSTRATED
+                dwellSeconds < 3L -> WatcherExpression.FRUSTRATED
                 dwellSeconds < 35L -> WatcherExpression.ANGRY
                 else -> WatcherExpression.WORRIED
             }
