@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.PowerManager
+import androidx.core.content.ContextCompat
 import com.reelcounter.app.data.db.ReelCounterDbHelper
 import com.reelcounter.app.data.prefs.GoalsPreferences
 import com.reelcounter.app.data.prefs.WatcherPreferences
@@ -53,9 +54,11 @@ class ReelCounterApplication : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.alertManager.ensureChannels()
-        registerReceiver(
+        ContextCompat.registerReceiver(
+            this,
             powerSaveReceiver,
-            IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+            IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
         )
     }
 }

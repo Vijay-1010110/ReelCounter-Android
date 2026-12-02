@@ -42,12 +42,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reelcounter.app.domain.analytics.ComparisonCalculator
 import com.reelcounter.app.domain.analytics.GrowthMetric
 import com.reelcounter.app.domain.model.AppThemeMode
+import com.reelcounter.app.platform.tracking.PermissionHelper
 import com.reelcounter.app.domain.model.DailyAppStats
 import com.reelcounter.app.domain.model.UserGoals
 import com.reelcounter.app.domain.model.WatcherExpression
@@ -82,6 +84,7 @@ fun TodayScreen(
     val today = state.todaySummary
     val goals = state.goals
     val themeMode = state.watcherAppearance.themeMode
+    val context = LocalContext.current
     val mostUsedApps = today.appBreakdown.sortedWith(
         compareByDescending<DailyAppStats> { it.screenTimeSeconds }
             .thenByDescending { it.reelCount }
@@ -109,17 +112,19 @@ fun TodayScreen(
                         style = MaterialTheme.typography.headlineMedium
                     )
                     if (state.permissionStatus.coreSetupComplete) {
+                        val isPaused = state.permissionStatus.accessibilityStoppedBySystem
                         val liveIsland = state.dynamicIslandState
                         Surface(
+                            onClick = if (isPaused) onOpenSetup else ({}),
                             shape = RoundedCornerShape(20.dp),
-                            color = EmeraldSoft
+                            color = if (isPaused) CoralSoft else EmeraldSoft
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                if (liveIsland.isVisible && liveIsland.activePackageName.isNotBlank()) {
+                                if (!isPaused && liveIsland.isVisible && liveIsland.activePackageName.isNotBlank()) {
                                     WatcherEmoji(
                                         skinId = state.watcherAppearance.resolveInAppSkinForPackage(liveIsland.activePackageName),
                                         expression = WatcherExpression.WATCHING,
@@ -132,17 +137,18 @@ fun TodayScreen(
                                         modifier = Modifier
                                             .size(6.dp)
                                             .clip(CircleShape)
-                                            .background(EmeraldAccent)
+                                            .background(if (isPaused) CoralAccent else EmeraldAccent)
                                     )
                                 }
                                 Text(
-                                    text = if (liveIsland.isVisible && liveIsland.activeAppName.isNotBlank()) {
-                                        "Live · ${liveIsland.activeAppName}"
-                                    } else {
-                                        "Live"
+                                    text = when {
+                                        isPaused -> "Paused"
+                                        liveIsland.isVisible && liveIsland.activeAppName.isNotBlank() ->
+                                            "Live · ${liveIsland.activeAppName}"
+                                        else -> "Live"
                                     },
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = EmeraldAccent,
+                                    color = if (isPaused) CoralAccent else EmeraldAccent,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -215,6 +221,69 @@ fun TodayScreen(
                             color = EmeraldAccent,
                             fontWeight = FontWeight.SemiBold
                         )
+                    }
+                }
+            }
+        } else if (state.permissionStatus.accessibilityStoppedBySystem) {
+            item {
+                CleanCard(
+                    onClick = { context.startActivity(PermissionHelper.accessibilitySettingsIntent()) }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            Text(
+                                text = "Accessibility paused by phone",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = CoralAccent
+                            )
+                            Text(
+                                text = "Android/Vivo stopped ReelCounter overnight. Toggle Accessibility off & on once, then allow Unrestricted battery.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = "Fix ›",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = CoralAccent,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        } else if (!state.permissionStatus.batteryUnrestricted) {
+            item {
+                CleanCard {
+                    Column {
+                        Text(
+                            text = "Keep active overnight (Battery)",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = "Allow Unrestricted battery & Auto-start so Android/Vivo doesn't stop tracking next day.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(
+                                onClick = {
+                                    context.startActivity(PermissionHelper.batteryOptimizationSettingsIntent(context))
+                                }
+                            ) {
+                                Text("Battery Unrestricted", color = EmeraldAccent, fontWeight = FontWeight.SemiBold)
+                            }
+                            TextButton(
+                                onClick = {
+                                    context.startActivity(PermissionHelper.oemBackgroundSettingsIntent(context))
+                                }
+                            ) {
+                                Text("Auto-Start Settings", color = AmberAccent, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                     }
                 }
             }

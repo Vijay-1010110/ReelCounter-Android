@@ -10,6 +10,7 @@ import android.graphics.Rect
 import android.os.PowerManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.content.ContextCompat
 import com.reelcounter.app.ReelCounterApplication
 import com.reelcounter.app.data.prefs.WatcherPreferences
 import com.reelcounter.app.data.repository.StatsRepositoryImpl
@@ -21,6 +22,7 @@ import com.reelcounter.app.domain.model.DynamicIslandState
 import com.reelcounter.app.platform.notification.DoomscrollAlertManager
 import com.reelcounter.app.platform.overlay.DynamicIslandOverlayController
 import com.reelcounter.app.widget.ReelCounterWidgetProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -57,6 +59,7 @@ class ReelAccessibilityService : AccessibilityService() {
     private var tickJob: Job? = null
     private var delayedSurfaceJob: Job? = null
     private var isScreenInteractive = true
+    private var screenReceiverRegistered = false
     private var cachedTodayDay: Long = -1L
     private var cachedTodayBaseSummary: DailyTotalSummary = DailyTotalSummary.empty(0L)
     private var lastWidgetUpdateMs: Long = 0L
@@ -105,6 +108,7 @@ class ReelAccessibilityService : AccessibilityService() {
 
         val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
         isScreenInteractive = powerManager.isInteractive
+        isServiceConnected = true
 
         serviceInfo = serviceInfo.apply {
             eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
@@ -119,16 +123,35 @@ class ReelAccessibilityService : AccessibilityService() {
                 AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
 
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_OFF)
-            addAction(Intent.ACTION_SCREEN_ON)
-            addAction(Intent.ACTION_USER_PRESENT)
+        if (!screenReceiverRegistered) {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+            }
+            ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            screenReceiverRegistered = true
         }
-        registerReceiver(screenReceiver, filter)
+        refreshTodayCacheIfNeeded()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null || !isScreenInteractive) return
+        if (event == null) return
+        // Recover cleanly if OS dropped ACTION_SCREEN_ON / ACTION_USER_PRESENT during Doze or overnight lock
+        if (!isScreenInteractive) {
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            if (pm?.isInteractive != true) return
+            isScreenInteractive = true
+        }
+        try {
+            handleAccessibilityEvent(event)
+        } catch (_: Throwable) {
+            // Never allow transient binder / AccessibilityNodeInfo exceptions to crash the service
+        }
+    }
+
+    private fun handleAccessibilityEvent(event: AccessibilityEvent) {
+        isServiceConnected = true
         val nowMs = System.currentTimeMillis()
 
         if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
@@ -583,38 +606,43 @@ class ReelAccessibilityService : AccessibilityService() {
             while (isActive && isScreenInteractive) {
                 val batterySaver = isOsBatterySaverOn()
                 delay(if (batterySaver) TICK_INTERVAL_BATTERY_SAVER_MS else TICK_INTERVAL_NORMAL_MS)
-                val now = System.currentTimeMillis()
-                val activePkg = stateMachine.snapshot().activePackage ?: break
+                try {
+                    val now = System.currentTimeMillis()
+                    val activePkg = stateMachine.snapshot().activePackage ?: break
 
-                // Safeguard against missed window-exit events (e.g. closing YouTube via gesture/Recents)
-                val fgPkg = currentForegroundWindowPackage()
-                if (fgPkg != null && fgPkg != activePkg && fgPkg != packageName) {
-                    if (!isTransientSystemOrIme(fgPkg)) {
-                        stopActiveTracking()
-                        break
-                    } else if (fgPkg == "com.android.systemui") {
-                        consecutiveSystemUiTicks += 1
-                        if (consecutiveSystemUiTicks >= 3) {
+                    // Safeguard against missed window-exit events (e.g. closing YouTube via gesture/Recents)
+                    val fgPkg = currentForegroundWindowPackage()
+                    if (fgPkg != null && fgPkg != activePkg && fgPkg != packageName) {
+                        if (!isTransientSystemOrIme(fgPkg)) {
                             stopActiveTracking()
                             break
+                        } else if (fgPkg == "com.android.systemui") {
+                            consecutiveSystemUiTicks += 1
+                            if (consecutiveSystemUiTicks >= 3) {
+                                stopActiveTracking()
+                                break
+                            }
+                        }
+                    } else {
+                        consecutiveSystemUiTicks = 0
+                    }
+
+                    val flushIntervalMs = if (batterySaver) {
+                        FLUSH_INTERVAL_BATTERY_SAVER_MS
+                    } else {
+                        FLUSH_INTERVAL_NORMAL_MS
+                    }
+                    if (now - lastFlushTickMs >= flushIntervalMs) {
+                        lastFlushTickMs = now
+                        stateMachine.flushIntermediate(now)?.let { delta ->
+                            flushDeltaAsync(delta, triggerWidget = false)
                         }
                     }
-                } else {
-                    consecutiveSystemUiTicks = 0
+                    publishLiveState(now)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: Throwable) {
                 }
-
-                val flushIntervalMs = if (batterySaver) {
-                    FLUSH_INTERVAL_BATTERY_SAVER_MS
-                } else {
-                    FLUSH_INTERVAL_NORMAL_MS
-                }
-                if (now - lastFlushTickMs >= flushIntervalMs) {
-                    lastFlushTickMs = now
-                    stateMachine.flushIntermediate(now)?.let { delta ->
-                        flushDeltaAsync(delta, triggerWidget = false)
-                    }
-                }
-                publishLiveState(now)
             }
         }
     }
@@ -836,8 +864,18 @@ class ReelAccessibilityService : AccessibilityService() {
 
     private fun refreshTodayCacheIfNeeded() {
         val todayDay = LocalDate.now().toEpochDay()
+        val isDayRollover = cachedTodayDay != todayDay
         cachedTodayDay = todayDay
+        if (isDayRollover) {
+            lastWidgetUpdateMs = 0L
+        }
         serviceScope.launch(Dispatchers.IO) {
+            if (isDayRollover) {
+                try {
+                    UsageStatsSyncHelper.syncTodayAndYesterday(applicationContext, repository)
+                } catch (_: Throwable) {
+                }
+            }
             cachedTodayBaseSummary = repository.getDaySummarySync(todayDay)
         }
     }
@@ -880,10 +918,20 @@ class ReelAccessibilityService : AccessibilityService() {
         stopActiveTracking()
     }
 
+    override fun onUnbind(intent: Intent?): Boolean {
+        isServiceConnected = false
+        stopActiveTracking()
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
-        try {
-            unregisterReceiver(screenReceiver)
-        } catch (_: Throwable) {
+        isServiceConnected = false
+        if (screenReceiverRegistered) {
+            try {
+                unregisterReceiver(screenReceiver)
+            } catch (_: Throwable) {
+            }
+            screenReceiverRegistered = false
         }
         stopActiveTracking()
         serviceScope.cancel()
@@ -891,6 +939,10 @@ class ReelAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        @Volatile
+        var isServiceConnected: Boolean = false
+            private set
+
         private const val TICK_INTERVAL_NORMAL_MS = 1_000L
         private const val TICK_INTERVAL_BATTERY_SAVER_MS = 2_000L
         private const val FLUSH_INTERVAL_NORMAL_MS = 15_000L

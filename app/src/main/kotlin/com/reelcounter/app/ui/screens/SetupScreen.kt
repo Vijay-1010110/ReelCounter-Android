@@ -150,9 +150,22 @@ fun SetupScreen(
         }
 
         item {
+            SetupStepCard(
+                stepLabel = "STEP 5 • KEEP ACTIVE OVERNIGHT",
+                title = "Unrestricted Battery & Auto-Start",
+                description = "Prevents Vivo/Xiaomi/Samsung battery managers from stopping the Accessibility counter after sleep or next day.",
+                isReady = perms.batteryUnrestricted,
+                buttonText = if (perms.batteryUnrestricted) "Unrestricted" else "Allow Unrestricted",
+                onAction = {
+                    context.startActivity(PermissionHelper.batteryOptimizationSettingsIntent(context))
+                }
+            )
+        }
+
+        item {
             CleanCard {
                 Text(
-                    text = "STEP 5 • HOME SCREEN WIDGET",
+                    text = "STEP 6 • HOME SCREEN WIDGET",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

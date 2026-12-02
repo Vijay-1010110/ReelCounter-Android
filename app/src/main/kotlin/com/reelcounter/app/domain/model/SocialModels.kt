@@ -106,11 +106,16 @@ data class DynamicIslandState(
 data class PermissionStatus(
     val usageStatsGranted: Boolean = false,
     val accessibilityEnabled: Boolean = false,
+    val accessibilityRunning: Boolean = false,
+    val batteryUnrestricted: Boolean = false,
     val overlayGranted: Boolean = false,
     val notificationsGranted: Boolean = false
 ) {
     val coreSetupComplete: Boolean
         get() = usageStatsGranted && accessibilityEnabled
+
+    val accessibilityStoppedBySystem: Boolean
+        get() = accessibilityEnabled && !accessibilityRunning
 
     val completedCount: Int
         get() = listOf(usageStatsGranted, accessibilityEnabled, overlayGranted, notificationsGranted).count { it }

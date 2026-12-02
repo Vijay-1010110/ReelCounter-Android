@@ -439,9 +439,17 @@ fun GoalsAndAppsScreen(
                     )
                     PermissionCheckRow(
                         title = "Accessibility Counter",
-                        subtitle = "Counts Reels, Shorts & Spotlight swipes (sleeps on screen off)",
-                        isReady = perms.accessibilityEnabled,
-                        actionText = if (perms.accessibilityEnabled) "Enabled" else "Enable",
+                        subtitle = if (perms.accessibilityStoppedBySystem) {
+                            "Toggle is ON, but system stopped service — toggle off/on once"
+                        } else {
+                            "Counts Reels, Shorts & X Video swipes (sleeps on screen off)"
+                        },
+                        isReady = perms.accessibilityRunning,
+                        actionText = when {
+                            perms.accessibilityRunning -> "Running"
+                            perms.accessibilityStoppedBySystem -> "Restart"
+                            else -> "Enable"
+                        },
                         onClick = {
                             if (perms.accessibilityEnabled) {
                                 context.startActivity(PermissionHelper.accessibilitySettingsIntent())
@@ -484,6 +492,27 @@ fun GoalsAndAppsScreen(
                             }
                         }
                     )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                    )
+                    PermissionCheckRow(
+                        title = "Battery Unrestricted (Keep Active Overnight)",
+                        subtitle = "Stops Android/Vivo from killing tracking after sleep or next day",
+                        isReady = perms.batteryUnrestricted,
+                        actionText = if (perms.batteryUnrestricted) "Unrestricted" else "Allow",
+                        onClick = {
+                            context.startActivity(PermissionHelper.batteryOptimizationSettingsIntent(context))
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TextButton(
+                        onClick = {
+                            context.startActivity(PermissionHelper.oemBackgroundSettingsIntent(context))
+                        }
+                    ) {
+                        Text("Open OEM Auto-Start / Background Settings ›")
+                    }
 
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedButton(
