@@ -19,6 +19,7 @@ import com.reelcounter.app.domain.detection.ReelTransitionStateMachine
 import com.reelcounter.app.domain.detection.TrackedAppCatalog
 import com.reelcounter.app.domain.model.DailyTotalSummary
 import com.reelcounter.app.domain.model.DynamicIslandState
+import com.reelcounter.app.domain.model.EmotionMeterMode
 import com.reelcounter.app.platform.notification.DoomscrollAlertManager
 import com.reelcounter.app.platform.overlay.DynamicIslandOverlayController
 import com.reelcounter.app.widget.ReelCounterWidgetProvider
@@ -68,11 +69,16 @@ class ReelAccessibilityService : AccessibilityService() {
     private var currentEffectiveReels: Int = 0
     private var currentEffectiveTimeSec: Long = 0L
     private var consecutiveSystemUiTicks: Int = 0
+    private var lastScreenInteractionMs: Long = 0L
+    private var wasYoutubeFullscreen: Boolean = false
+    private var wasYoutubeControlsVisible: Boolean = false
 
     private data class ScreenSurfaceResult(
         val isInReelSurface: Boolean,
         val hasShortUrl: Boolean = false,
-        val hasFullscreenVerticalPager: Boolean = false
+        val hasFullscreenVerticalPager: Boolean = false,
+        val isYoutubeFullscreenWatch: Boolean = false,
+        val hasVisibleYoutubeControls: Boolean = false
     )
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -229,6 +235,9 @@ class ReelAccessibilityService : AccessibilityService() {
 
                 if (previousSnapshotPkg != pkg) {
                     consecutiveSystemUiTicks = 0
+                    wasYoutubeFullscreen = false
+                    wasYoutubeControlsVisible = false
+                    lastScreenInteractionMs = nowMs
                     islandController.resetSuppression()
                     refreshTodayCacheIfNeeded()
                     computeAndApplySessionBudget(nowMs)
@@ -237,6 +246,7 @@ class ReelAccessibilityService : AccessibilityService() {
                 val activeSurface = surfaceEval ?: inspectActiveScreenSurface(pkg, event)
                 lastSurfaceInspectMs = nowMs
                 stateMachine.onReelSurfaceDetected(activeSurface.isInReelSurface)
+                updateYoutubeFullscreenState(pkg, activeSurface, nowMs)
                 ensureTickerRunning()
                 publishLiveState(nowMs)
             }
@@ -250,18 +260,25 @@ class ReelAccessibilityService : AccessibilityService() {
                     }
                     return
                 }
-                val surfaceCooldown = if (isOsBatterySaverOn()) {
-                    SURFACE_RECHECK_BATTERY_SAVER_MS
-                } else {
-                    SURFACE_RECHECK_COOLDOWN_MS
+                val surfaceCooldown = when {
+                    isOsBatterySaverOn() -> SURFACE_RECHECK_BATTERY_SAVER_MS
+                    wasYoutubeFullscreen && (nowMs - lastScreenInteractionMs <= 6_000L) ->
+                        YOUTUBE_FULLSCREEN_SCAN_COOLDOWN_MS
+                    else -> SURFACE_RECHECK_COOLDOWN_MS
                 }
                 if (nowMs - lastSurfaceInspectMs < surfaceCooldown) return
                 lastSurfaceInspectMs = nowMs
 
                 val prevInReels = stateMachine.snapshot().isInReelSurface
+                val prevFs = wasYoutubeFullscreen
+                val prevControls = wasYoutubeControlsVisible
                 val activeSurface = surfaceEval ?: inspectActiveScreenSurface(pkg)
                 stateMachine.onReelSurfaceDetected(activeSurface.isInReelSurface)
-                if (prevInReels != activeSurface.isInReelSurface) {
+                updateYoutubeFullscreenState(pkg, activeSurface, nowMs)
+                if (prevInReels != activeSurface.isInReelSurface ||
+                    prevFs != wasYoutubeFullscreen ||
+                    prevControls != wasYoutubeControlsVisible
+                ) {
                     publishLiveState(nowMs)
                 }
             }
@@ -269,6 +286,7 @@ class ReelAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_VIEW_CLICKED,
             AccessibilityEvent.TYPE_VIEW_LONG_CLICKED -> {
                 if (!isSocial) return
+                lastScreenInteractionMs = nowMs
                 try {
                     event.source?.let { src ->
                         try {
@@ -287,22 +305,32 @@ class ReelAccessibilityService : AccessibilityService() {
                 } catch (_: Throwable) {
                 }
 
+                if (wasYoutubeFullscreen) {
+                    publishLiveState(nowMs)
+                }
+
                 // Navigation clicks often open/close Reels, Shorts, or Comments right after click animation
                 delayedSurfaceJob?.cancel()
                 delayedSurfaceJob = serviceScope.launch {
                     delay(220L)
                     if (!isScreenInteractive || stateMachine.snapshot().activePackage != pkg) return@launch
                     val res = inspectActiveScreenSurface(pkg)
-                    lastSurfaceInspectMs = System.currentTimeMillis()
-                    if (stateMachine.snapshot().isInReelSurface != res.isInReelSurface) {
-                        stateMachine.onReelSurfaceDetected(res.isInReelSurface)
-                        publishLiveState(lastSurfaceInspectMs)
+                    val resNow = System.currentTimeMillis()
+                    lastSurfaceInspectMs = resNow
+                    val changed = stateMachine.snapshot().isInReelSurface != res.isInReelSurface ||
+                        wasYoutubeFullscreen != res.isYoutubeFullscreenWatch ||
+                        wasYoutubeControlsVisible != res.hasVisibleYoutubeControls
+                    stateMachine.onReelSurfaceDetected(res.isInReelSurface)
+                    updateYoutubeFullscreenState(pkg, res, resNow)
+                    if (changed) {
+                        publishLiveState(resNow)
                     }
                 }
             }
 
             AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
                 if (!isSocial) return
+                lastScreenInteractionMs = nowMs
                 if (stateMachine.snapshot().activePackage != pkg) {
                     if (stateMachine.snapshot().activePackage != null) {
                         recordExitSnapshot(nowMs)
@@ -453,9 +481,18 @@ class ReelAccessibilityService : AccessibilityService() {
                 val baseActive = scan.matchedPlayerToken ||
                     TrackedAppCatalog.isAlwaysShortVideoApp(pkg) ||
                     cueFallbackActive
+                val isInReels = baseActive && !scan.hasExcludedOverlay
+                val isYoutube = TrackedAppCatalog.canonicalPackage(pkg).lowercase().contains("youtube")
+                val isLandscape = dm.widthPixels > dm.heightPixels
+                val isYoutubeFullscreenWatch = isYoutube && !isInReels && (
+                    scan.hasFullscreenWatchPlayer ||
+                        (isLandscape && (scan.hasRegularWatchScreen || scan.hasVisibleYoutubeControls))
+                    )
                 ScreenSurfaceResult(
-                    isInReelSurface = baseActive && !scan.hasExcludedOverlay,
-                    hasFullscreenVerticalPager = scan.hasFullscreenVerticalPager
+                    isInReelSurface = isInReels,
+                    hasFullscreenVerticalPager = scan.hasFullscreenVerticalPager,
+                    isYoutubeFullscreenWatch = isYoutubeFullscreenWatch,
+                    hasVisibleYoutubeControls = scan.hasVisibleYoutubeControls
                 )
             }
         } finally {
@@ -467,6 +504,29 @@ class ReelAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun updateYoutubeFullscreenState(
+        pkg: String,
+        surface: ScreenSurfaceResult,
+        nowMs: Long
+    ) {
+        val isYoutubeLong = pkg.lowercase().contains("youtube") && !surface.isInReelSurface
+        if (!isYoutubeLong) {
+            wasYoutubeFullscreen = false
+            wasYoutubeControlsVisible = false
+            return
+        }
+        val fsNow = surface.isYoutubeFullscreenWatch
+        if (fsNow && !wasYoutubeFullscreen) {
+            // Entering fullscreen: match YouTube's initial ~3.8s HUD display window
+            lastScreenInteractionMs = nowMs
+        } else if (fsNow && surface.hasVisibleYoutubeControls && !wasYoutubeControlsVisible) {
+            // YouTube controls popped back up on user tap -> wake island in sync
+            lastScreenInteractionMs = nowMs
+        }
+        wasYoutubeFullscreen = fsNow
+        wasYoutubeControlsVisible = surface.hasVisibleYoutubeControls
+    }
+
     private class SurfaceScanAccumulator {
         var matchedPlayerToken: Boolean = false
         var hasExcludedOverlay: Boolean = false
@@ -476,6 +536,8 @@ class ReelAccessibilityService : AccessibilityService() {
         var matchedPrimaryCue: Boolean = false
         var matchedSecondaryCue: Boolean = false
         var hasRegularWatchScreen: Boolean = false
+        var hasFullscreenWatchPlayer: Boolean = false
+        var hasVisibleYoutubeControls: Boolean = false
         var visitedNodes: Int = 0
     }
 
@@ -536,6 +598,20 @@ class ReelAccessibilityService : AccessibilityService() {
                         tempBounds.height() >= screenHeightPx * 0.12f
                     ) {
                         acc.hasRegularWatchScreen = true
+                    }
+                }
+                if (!acc.hasFullscreenWatchPlayer && TrackedAppCatalog.isYoutubeFullscreenPlayerToken(id)) {
+                    node.getBoundsInScreen(tempBounds)
+                    if (tempBounds.width() >= screenWidthPx * 0.82f &&
+                        tempBounds.height() >= screenHeightPx * 0.72f
+                    ) {
+                        acc.hasFullscreenWatchPlayer = true
+                    }
+                }
+                if (!acc.hasVisibleYoutubeControls && TrackedAppCatalog.isYoutubeControlsOverlayToken(id)) {
+                    node.getBoundsInScreen(tempBounds)
+                    if (tempBounds.width() > 0 && tempBounds.height() > 0) {
+                        acc.hasVisibleYoutubeControls = true
                     }
                 }
                 if (!acc.hasFullscreenVerticalPager && node.isScrollable) {
@@ -753,6 +829,12 @@ class ReelAccessibilityService : AccessibilityService() {
         val todayDay = today.toEpochDay()
         val endOfDayMs = today.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val snap = stateMachine.snapshot()
+        if (TrackedAppCatalog.resolveEmotionMeterMode(snap.activePackage, snap.isInReelSurface) !=
+            EmotionMeterMode.SOCIAL_REACTIVE
+        ) {
+            // Do not penalize social-scroll adaptive limits for YouTube long-form study/watch sessions
+            return
+        }
         val unflushedSec = if (snap.lastFlushMs > 0L) ((nowMs - snap.lastFlushMs).coerceAtLeast(0L)) / 1000L else 0L
         val totalReels = cachedTodayBaseSummary.totalReels + snap.unflushedReels
         val totalSec = cachedTodayBaseSummary.totalScreenTimeSeconds + unflushedSec
@@ -797,6 +879,8 @@ class ReelAccessibilityService : AccessibilityService() {
         tickJob = null
         delayedSurfaceJob?.cancel()
         delayedSurfaceJob = null
+        wasYoutubeFullscreen = false
+        wasYoutubeControlsVisible = false
         repository.updateDynamicIslandState(DynamicIslandState(isVisible = false))
         islandController.hide()
         alertManager.clearLiveSessionNotification()
@@ -818,6 +902,15 @@ class ReelAccessibilityService : AccessibilityService() {
         val appStats = cachedTodayBaseSummary.appBreakdown.firstOrNull {
             TrackedAppCatalog.canonicalPackage(it.packageName) == canonicalPkg
         }
+        val meterMode = TrackedAppCatalog.resolveEmotionMeterMode(pkg, snap.isInReelSurface)
+        val isYoutubeLandscape = pkg.lowercase().contains("youtube") &&
+            !snap.isInReelSurface &&
+            resources.displayMetrics.widthPixels > resources.displayMetrics.heightPixels
+        val isFsLongVideo = (wasYoutubeFullscreen || isYoutubeLandscape) && !snap.isInReelSurface
+        val hideForFullscreenIdle = isFsLongVideo &&
+            !wasYoutubeControlsVisible &&
+            (nowMs - lastScreenInteractionMs >= YOUTUBE_FULLSCREEN_UI_TIMEOUT_MS)
+
         val liveState = DynamicIslandState(
             isVisible = true,
             activePackageName = pkg,
@@ -833,6 +926,8 @@ class ReelAccessibilityService : AccessibilityService() {
             dailyReelLimit = currentGoals.dailyReelLimit,
             dailyTimeLimitSeconds = currentGoals.dailyScreenTimeMinutes * 60L,
             isInReelSurface = snap.isInReelSurface,
+            emotionMeterMode = meterMode,
+            suppressForFullscreenIdle = hideForFullscreenIdle,
             expressionScale = currentExpressionScale,
             effectiveExpressionReels = currentEffectiveReels,
             effectiveExpressionTimeSeconds = currentEffectiveTimeSec
@@ -950,6 +1045,8 @@ class ReelAccessibilityService : AccessibilityService() {
         private const val WIDGET_UPDATE_COOLDOWN_MS = 60_000L
         private const val SURFACE_RECHECK_COOLDOWN_MS = 750L
         private const val SURFACE_RECHECK_BATTERY_SAVER_MS = 2_000L
+        private const val YOUTUBE_FULLSCREEN_SCAN_COOLDOWN_MS = 380L
+        private const val YOUTUBE_FULLSCREEN_UI_TIMEOUT_MS = 3_800L
         private const val MAX_SCAN_DEPTH = 16
         private const val MAX_SCAN_CHILDREN = 24
         private const val MAX_SCAN_NODES = 180

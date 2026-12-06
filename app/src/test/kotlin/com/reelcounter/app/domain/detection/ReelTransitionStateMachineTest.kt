@@ -192,6 +192,30 @@ class ReelTransitionStateMachineTest {
                 listOf("com.instagram.barcelona:id/barcelona_video")
             )
         )
+
+        // Study/surf mode applies to YouTube long video & normal web surfing; social mode applies to Shorts & true social apps
+        assertEquals(
+            com.reelcounter.app.domain.model.EmotionMeterMode.STUDY_AND_SURF,
+            TrackedAppCatalog.resolveEmotionMeterMode("com.google.android.youtube", isInReelSurface = false)
+        )
+        assertEquals(
+            com.reelcounter.app.domain.model.EmotionMeterMode.SOCIAL_REACTIVE,
+            TrackedAppCatalog.resolveEmotionMeterMode("com.google.android.youtube", isInReelSurface = true)
+        )
+        assertEquals(
+            com.reelcounter.app.domain.model.EmotionMeterMode.STUDY_AND_SURF,
+            TrackedAppCatalog.resolveEmotionMeterMode("com.android.chrome", isInReelSurface = false)
+        )
+        assertEquals(
+            com.reelcounter.app.domain.model.EmotionMeterMode.SOCIAL_REACTIVE,
+            TrackedAppCatalog.resolveEmotionMeterMode("com.instagram.android", isInReelSurface = false)
+        )
+        assertEquals(
+            com.reelcounter.app.domain.model.EmotionMeterMode.SOCIAL_REACTIVE,
+            TrackedAppCatalog.resolveEmotionMeterMode("com.twitter.android", isInReelSurface = false)
+        )
+        assertTrue(TrackedAppCatalog.isYoutubeControlsOverlayToken("com.google.android.youtube:id/youtube_controls_overlay"))
+        assertTrue(TrackedAppCatalog.isYoutubeFullscreenPlayerToken("com.google.android.youtube:id/watch_player"))
     }
 
     @Test

@@ -13,6 +13,7 @@ import com.reelcounter.app.domain.analytics.ComparisonCalculator
 import com.reelcounter.app.domain.analytics.TrendDirection
 import com.reelcounter.app.domain.model.DailyTotalSummary
 import com.reelcounter.app.domain.model.DynamicIslandState
+import com.reelcounter.app.domain.model.EmotionMeterMode
 import com.reelcounter.app.domain.model.UserGoals
 import com.reelcounter.app.platform.tracking.PermissionHelper
 import java.time.LocalDate
@@ -79,6 +80,10 @@ class DoomscrollAlertManager(private val context: Context) {
         sessionStartMs: Long,
         todayEpochDay: Long
     ) {
+        if (state.emotionMeterMode == EmotionMeterMode.STUDY_AND_SURF) {
+            // Do not distract users during YouTube long-form study/learning or normal web surfing
+            return
+        }
         if (!goals.notificationsEnabled || !goals.limitAlertsEnabled || !PermissionHelper.hasNotificationPermission(context)) {
             return
         }

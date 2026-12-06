@@ -71,6 +71,7 @@ import com.reelcounter.app.domain.analytics.TrendDirection
 import com.reelcounter.app.domain.detection.TrackedAppCatalog
 import com.reelcounter.app.domain.detection.WatcherExpressionResolver
 import com.reelcounter.app.domain.model.DynamicIslandState
+import com.reelcounter.app.domain.model.EmotionMeterMode
 import com.reelcounter.app.domain.model.IslandMetricDisplayMode
 import com.reelcounter.app.domain.model.WatcherAppearancePrefs
 import com.reelcounter.app.domain.model.WatcherExpression
@@ -173,10 +174,14 @@ fun DynamicIslandPreviewCard(
         state = previewState,
         bingeThreshold = bingeThreshold
     )
-    val statusLevel = when {
-        previewState.isOverLimit -> 2
-        previewState.reelProgress >= 0.75f || previewState.timeProgress >= 0.75f -> 1
-        else -> 0
+    val statusLevel = if (previewState.emotionMeterMode == EmotionMeterMode.STUDY_AND_SURF) {
+        0
+    } else {
+        when {
+            previewState.isOverLimit -> 2
+            previewState.reelProgress >= 0.75f || previewState.timeProgress >= 0.75f -> 1
+            else -> 0
+        }
     }
     val emojiTrigger = if (islandState.isVisible) islandState.sessionReels else previewScrollTrigger
 
@@ -296,8 +301,8 @@ fun DynamicIslandPreviewCard(
                     .animateContentSize()
                     .clickable { expanded = !expanded },
                 shape = RoundedCornerShape(28.dp),
-                color = Color(0xFF101216),
-                border = BorderStroke(1.dp, Color(0xFF2B303B))
+                color = Color(0xBD101216),
+                border = BorderStroke(1.dp, Color(0x3DFFFFFF))
             ) {
                 Column(modifier = Modifier.padding(start = 11.dp, end = 16.dp, top = 7.dp, bottom = 7.dp)) {
                     Row(

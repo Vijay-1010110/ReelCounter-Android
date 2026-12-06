@@ -1,5 +1,6 @@
 package com.reelcounter.app.domain.detection
 
+import com.reelcounter.app.domain.model.EmotionMeterMode
 import com.reelcounter.app.domain.model.TrackedApp
 
 /**
@@ -376,6 +377,51 @@ object TrackedAppCatalog {
         if (rawToken.isNullOrBlank()) return false
         val lower = rawToken.lowercase()
         return excludedScrollSourceTokens.any { lower.contains(it) }
+    }
+
+    private val youtubeControlOverlayTokens: List<String> = listOf(
+        "youtube_controls_overlay",
+        "player_control_play_pause",
+        "time_bar_current_time",
+        "fullscreen_button",
+        "player_overflow_button",
+        "scrubber"
+    )
+
+    private val youtubeFullscreenPlayerTokens: List<String> = listOf(
+        "watch_player",
+        "player_view",
+        "player_fragment_container",
+        "youtube_controls_overlay",
+        "next_gen_watch_layout"
+    )
+
+    fun isYoutubeControlsOverlayToken(rawToken: String?): Boolean {
+        if (rawToken.isNullOrBlank()) return false
+        val lower = rawToken.lowercase()
+        return youtubeControlOverlayTokens.any { lower.contains(it) }
+    }
+
+    fun isYoutubeFullscreenPlayerToken(rawToken: String?): Boolean {
+        if (rawToken.isNullOrBlank()) return false
+        val lower = rawToken.lowercase()
+        return youtubeFullscreenPlayerTokens.any { lower.contains(it) }
+    }
+
+    /**
+     * YouTube long-form video & normal surfing (YouTube browse/home/search or normal non-reel browser)
+     * use a calm, non-antagonistic [EmotionMeterMode.STUDY_AND_SURF] meter.
+     * True social media apps & YouTube Shorts retain the reactive [EmotionMeterMode.SOCIAL_REACTIVE] meter.
+     */
+    fun resolveEmotionMeterMode(packageName: String?, isInReelSurface: Boolean): EmotionMeterMode {
+        if (isInReelSurface || packageName.isNullOrBlank()) {
+            return EmotionMeterMode.SOCIAL_REACTIVE
+        }
+        val canonical = canonicalPackage(packageName).lowercase()
+        if (canonical.contains("youtube") || isBrowserPackage(packageName)) {
+            return EmotionMeterMode.STUDY_AND_SURF
+        }
+        return EmotionMeterMode.SOCIAL_REACTIVE
     }
 
     fun isRegularWatchScreenToken(rawToken: String?): Boolean {

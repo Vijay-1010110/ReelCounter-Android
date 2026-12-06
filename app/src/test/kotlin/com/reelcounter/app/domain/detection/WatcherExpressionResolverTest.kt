@@ -1,8 +1,10 @@
 package com.reelcounter.app.domain.detection
 
 import com.reelcounter.app.domain.model.DynamicIslandState
+import com.reelcounter.app.domain.model.EmotionMeterMode
 import com.reelcounter.app.domain.model.WatcherExpression
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class WatcherExpressionResolverTest {
@@ -178,5 +180,31 @@ class WatcherExpressionResolverTest {
                 isSessionJustEnded = true
             )
         )
+    }
+
+    @Test
+    fun `youtube long video and surfing meter never emits antagonistic expressions`() {
+        val antagonistic = setOf(
+            WatcherExpression.ANGRY,
+            WatcherExpression.FRUSTRATED,
+            WatcherExpression.WORRIED,
+            WatcherExpression.SUSPICIOUS,
+            WatcherExpression.DIZZY
+        )
+        for (sec in listOf(2L, 15L, 28L, 120L, 600L, 3000L)) {
+            val studyState = DynamicIslandState(
+                isVisible = true,
+                activePackageName = "com.google.android.youtube",
+                sessionSeconds = sec,
+                todayTotalSeconds = 9_000L,
+                todayTotalReels = 220,
+                dailyReelLimit = 50,
+                isInReelSurface = false,
+                emotionMeterMode = EmotionMeterMode.STUDY_AND_SURF,
+                expressionScale = 0.20f
+            )
+            val expr = WatcherExpressionResolver.resolve(studyState, sameReelSeconds = 1L)
+            assertFalse("Unexpected $expr during YouTube study mode at ${sec}s", expr in antagonistic)
+        }
     }
 }

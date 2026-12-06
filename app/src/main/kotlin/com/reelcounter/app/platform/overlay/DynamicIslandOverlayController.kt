@@ -26,6 +26,7 @@ import com.reelcounter.app.ReelCounterApplication
 import com.reelcounter.app.domain.analytics.ComparisonCalculator
 import com.reelcounter.app.domain.detection.WatcherExpressionResolver
 import com.reelcounter.app.domain.model.DynamicIslandState
+import com.reelcounter.app.domain.model.EmotionMeterMode
 import com.reelcounter.app.domain.model.IslandMetricDisplayMode
 import com.reelcounter.app.domain.model.WatcherAppearancePrefs
 import kotlin.math.hypot
@@ -55,6 +56,7 @@ class DynamicIslandOverlayController(
 
     private var isAttached = false
     private var isExpanded = false
+    private var isFullscreenHidden = false
     private var lastObservedSessionReels = -1
     private var lastActivityMs = 0L
     private var lastReelChangeMs = 0L
@@ -103,6 +105,33 @@ class DynamicIslandOverlayController(
                 attachInternal(state)
             }
             bindState(state)
+
+            val shouldHideFullscreen = state.suppressForFullscreenIdle && !isExpanded
+            val container = rootContainer
+            if (container != null) {
+                if (shouldHideFullscreen && !isFullscreenHidden) {
+                    isFullscreenHidden = true
+                    container.animate().cancel()
+                    container.animate()
+                        .alpha(0f)
+                        .setDuration(220L)
+                        .withEndAction {
+                            if (isFullscreenHidden) {
+                                rootContainer?.visibility = View.GONE
+                            }
+                        }
+                        .start()
+                } else if (!shouldHideFullscreen && isFullscreenHidden) {
+                    isFullscreenHidden = false
+                    container.animate().cancel()
+                    container.visibility = View.VISIBLE
+                    container.alpha = 0f
+                    container.animate()
+                        .alpha(1f)
+                        .setDuration(180L)
+                        .start()
+                }
+            }
         }
     }
 
@@ -174,10 +203,10 @@ class DynamicIslandOverlayController(
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(28).toFloat()
-                setColor(Color.parseColor("#EE101216"))
-                setStroke(dp(1), Color.parseColor("#33FFFFFF"))
+                setColor(Color.parseColor("#B8101216"))
+                setStroke(dp(1), Color.parseColor("#3DFFFFFF"))
             }
-            elevation = dp(8).toFloat()
+            elevation = dp(6).toFloat()
         }
 
         val compactRow = LinearLayout(context).apply {
@@ -354,10 +383,14 @@ class DynamicIslandOverlayController(
         val isFastBurst = didSwipe && oldestSwipe > 0L && (nowMs - oldestSwipe) <= 4_000L
         val justSwipedWake = nowMs < wakeReactionUntilMs
 
-        val statusLevel = when {
-            state.reelProgress >= 3.0f || state.timeProgress >= 3.0f || state.isOverLimit -> 2
-            state.reelProgress >= 0.72f || state.timeProgress >= 0.72f -> 1
-            else -> 0
+        val statusLevel = if (state.emotionMeterMode == EmotionMeterMode.STUDY_AND_SURF) {
+            0
+        } else {
+            when {
+                state.reelProgress >= 3.0f || state.timeProgress >= 3.0f || state.isOverLimit -> 2
+                state.reelProgress >= 0.72f || state.timeProgress >= 0.72f -> 1
+                else -> 0
+            }
         }
         val expression = WatcherExpressionResolver.resolve(
             state = state,
@@ -411,12 +444,16 @@ class DynamicIslandOverlayController(
         } else {
             ""
         }
-        expandedStatsView?.text = if (state.isInReelSurface) {
-            "Session $sessionClock  •  ${state.sessionReels} reels\n" +
-                "${state.activeAppName} today: $todayTime  •  ${state.todayTotalReels}/${state.dailyReelLimit} reels$budgetNote"
-        } else {
-            "Session $sessionClock  •  ${state.sessionReels} reels\n" +
-                "${state.activeAppName} today: $todayTime  •  Limit ${state.dailyTimeLimitSeconds / 60}m$budgetNote"
+        expandedStatsView?.text = when {
+            state.isInReelSurface ->
+                "Session $sessionClock  •  ${state.sessionReels} reels\n" +
+                    "${state.activeAppName} today: $todayTime  •  ${state.todayTotalReels}/${state.dailyReelLimit} reels$budgetNote"
+            state.emotionMeterMode == EmotionMeterMode.STUDY_AND_SURF ->
+                "Session $sessionClock  •  Focus / Surf mode\n" +
+                    "${state.activeAppName} today: $todayTime"
+            else ->
+                "Session $sessionClock  •  ${state.sessionReels} reels\n" +
+                    "${state.activeAppName} today: $todayTime  •  Limit ${state.dailyTimeLimitSeconds / 60}m$budgetNote"
         }
         val activeProgress = if (state.isInReelSurface) {
             maxOf(state.reelProgress, state.timeProgress)
@@ -457,6 +494,7 @@ class DynamicIslandOverlayController(
             lastObservedSessionReels = -1
             isAttached = false
             isExpanded = false
+            isFullscreenHidden = false
         }
     }
 

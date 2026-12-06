@@ -74,6 +74,8 @@ data class DynamicIslandState(
     val dailyReelLimit: Int = 50,
     val dailyTimeLimitSeconds: Long = 3600L,
     val isInReelSurface: Boolean = false,
+    val emotionMeterMode: EmotionMeterMode = EmotionMeterMode.SOCIAL_REACTIVE,
+    val suppressForFullscreenIdle: Boolean = false,
     val expressionScale: Float = 1.0f,
     val effectiveExpressionReels: Int = 0,
     val effectiveExpressionTimeSeconds: Long = 0L
@@ -101,6 +103,11 @@ data class DynamicIslandState(
     val isOverLimit: Boolean
         get() = (dailyReelLimit > 0 && todayTotalReels >= dailyReelLimit) ||
             (dailyTimeLimitSeconds > 0L && todayTotalSeconds >= dailyTimeLimitSeconds)
+}
+
+enum class EmotionMeterMode {
+    SOCIAL_REACTIVE,
+    STUDY_AND_SURF
 }
 
 data class PermissionStatus(

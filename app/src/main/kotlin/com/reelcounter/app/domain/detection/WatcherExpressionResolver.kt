@@ -1,6 +1,7 @@
 package com.reelcounter.app.domain.detection
 
 import com.reelcounter.app.domain.model.DynamicIslandState
+import com.reelcounter.app.domain.model.EmotionMeterMode
 import com.reelcounter.app.domain.model.WatcherExpression
 import kotlin.math.roundToInt
 
@@ -29,6 +30,15 @@ object WatcherExpressionResolver {
         isFastBurst: Boolean = false,
         justSwipedWake: Boolean = false
     ): WatcherExpression {
+        if (state.emotionMeterMode == EmotionMeterMode.STUDY_AND_SURF) {
+            return resolveStudyAndSurf(
+                state = state,
+                idleSeconds = maxOf(idleSeconds, sameReelSeconds),
+                isSessionJustEnded = isSessionJustEnded,
+                justSwipedWake = justSwipedWake
+            )
+        }
+
         if (isSessionJustEnded && !state.isOverLimit) {
             return WatcherExpression.LOVE
         }
@@ -179,6 +189,36 @@ object WatcherExpressionResolver {
         }
         if (state.sessionSeconds >= 8L && phase in 16..20) {
             return WatcherExpression.AMUSED
+        }
+        return WatcherExpression.CALM
+    }
+
+    /**
+     * Separate calm emotion meter for YouTube Long Video (study/learning) and normal surfing:
+     * never returns ANGRY, FRUSTRATED, WORRIED, SUSPICIOUS, or DIZZY.
+     */
+    private fun resolveStudyAndSurf(
+        state: DynamicIslandState,
+        idleSeconds: Long,
+        isSessionJustEnded: Boolean,
+        justSwipedWake: Boolean
+    ): WatcherExpression {
+        if (isSessionJustEnded) return WatcherExpression.LOVE
+        if (idleSeconds >= 180L) return WatcherExpression.SLEEPING
+        if (idleSeconds >= 120L) return WatcherExpression.DROWSY
+        if (justSwipedWake) return WatcherExpression.AMUSED
+
+        val phase = (state.sessionSeconds.coerceAtLeast(0L) % 30L).toInt()
+        // Long continuous study stretch (45m+) gives only a gentle eye-rest blink, zero anger
+        if (state.sessionSeconds >= 2700L || state.timeProgress >= 1.5f) {
+            return if (phase < 10) WatcherExpression.TIRED else WatcherExpression.CALM
+        }
+        if (state.sessionSeconds >= 20L) {
+            return when {
+                phase < 18 -> WatcherExpression.CALM
+                phase < 26 -> WatcherExpression.WATCHING
+                else -> WatcherExpression.AMUSED
+            }
         }
         return WatcherExpression.CALM
     }
